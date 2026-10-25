@@ -1,0 +1,110 @@
+<Window x:Class="ClipAssist.Views.EntryTagsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:ClipAssist.Localization"
+        Title="{loc:Loc Tag.AddToTagsTitle}"
+        Width="420"
+        SizeToContent="Height"
+        MaxHeight="580"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <Grid Margin="24,22,24,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+            <TextBlock Text="{loc:Loc Tag.AddToTagsTitle}"
+                       FontSize="16"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock x:Name="PreviewText"
+                       Margin="0,6,0,0"
+                       FontSize="12"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{loc:Loc Tag.AddToTagsHint}"
+                       Margin="0,4,0,0"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+
+        <Border Grid.Row="1"
+                Margin="0,14,0,0"
+                Padding="10,8"
+                CornerRadius="6"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource DividerBrush}"
+                BorderThickness="1">
+            <ScrollViewer Height="210" VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="TagsList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Margin="0,0,0,4"
+                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                      Style="{StaticResource ThemeCheckBoxStyle}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8"
+                                             Height="8"
+                                             Margin="0,0,7,0"
+                                             VerticalAlignment="Center"
+                                             Fill="{Binding ColorBrush}"
+                                             Stroke="{DynamicResource DividerBrush}"
+                                             StrokeThickness="1" />
+                                    <TextBlock Text="{Binding IconGlyph}"
+                                               Margin="0,0,6,0"
+                                               VerticalAlignment="Center"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="14"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Name}"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </CheckBox>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <TextBlock x:Name="NoTagsHint"
+                   Grid.Row="2"
+                   Margin="0,10,0,0"
+                   FontSize="12"
+                   TextWrapping="Wrap"
+                   Visibility="Collapsed"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+
+        <StackPanel Grid.Row="3"
+                    Margin="0,20,0,0"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right">
+            <Button Width="84"
+                    Height="32"
+                    Padding="16,0"
+                    Content="{loc:Loc Common.Cancel}"
+                    IsCancel="True"
+                    Style="{StaticResource SecondaryButtonStyle}" />
+            <Button x:Name="ApplyButton"
+                    Width="96"
+                    Height="32"
+                    Margin="8,0,0,0"
+                    Padding="16,0"
+                    Content="{loc:Loc Tag.Complete}"
+                    IsDefault="True"
+                    Click="OnApplyClick"
+                    Style="{StaticResource PrimaryButtonStyle}" />
+        </StackPanel>
+    </Grid>
+</Window>

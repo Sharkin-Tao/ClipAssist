@@ -91,6 +91,16 @@ void RunTests()
         return;
     }
 
+    if (Environment.GetEnvironmentVariable("CLIPASSIST_TEST_FILTER") == "history")
+    {
+        TestHistoryOrganizationCore();
+        TestHistoryOrganizationViewModel();
+        TestHistoryOrganizationPersistence();
+        TestHistoryMarkerBrushes();
+        TestHistoryBackwardCompatibility();
+        return;
+    }
+
     TestAppPaths();
     TestAppIdentityAndPortablePaths();
     TestSingleInstanceModes();
@@ -113,6 +123,10 @@ void RunTests()
     TestHistoryDeletionBatchScope();
     TestHistoryDeletionSaveFailureReal();
     TestClearAllDeletion();
+    TestHistoryOrganizationCore();
+    TestHistoryOrganizationViewModel();
+    TestHistoryOrganizationPersistence();
+    TestHistoryMarkerBrushes();
     TestHistoryBackwardCompatibility();
     TestStartupModeIsolation();
     TestHotkeyGesture();
@@ -2010,6 +2024,324 @@ void TestClearAllDeletion()
         $"count={cancelHistory.Entries.Count}");
 }
 
+void TestHistoryOrganizationCore()
+{
+    static ClipboardEntry Make(string text) => new()
+    {
+        Id = Guid.NewGuid(),
+        Text = text,
+        CreatedAt = DateTime.Now,
+        UpdatedAt = DateTime.Now,
+    };
+
+    var history = new ClipboardHistory();
+    var a = Make("A");
+    var b = Make("B");
+    var c = Make("C");
+    var d = Make("D");
+    history.ReplaceAll(new[] { a, b, c, d });
+
+    bool SameOrder(params ClipboardEntry[] expected) =>
+        history.Entries.SequenceEqual(expected);
+    int IndexOf(ClipboardEntry entry) => history.Entries.IndexOf(entry);
+
+    Check("初始历史顺序为输入顺序", SameOrder(a, b, c, d), string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    Check(
+        "普通记录向下移动",
+        history.MoveToSlot(a, 2) && SameOrder(b, a, c, d),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+    Check(
+        "普通记录向上移动",
+        history.MoveToSlot(d, 1) && SameOrder(b, d, a, c),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    Check(
+        "置顶记录进入置顶区首位",
+        history.SetPinned(c, true) && SameOrder(c, b, d, a) && c.IsPinned,
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+    Check(
+        "第二条置顶记录保留先前置顶的相对顺序",
+        history.SetPinned(a, true) && SameOrder(a, c, b, d),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+    Check(
+        "置顶区内部可向下移动",
+        history.MoveToSlot(a, 2) && SameOrder(c, a, b, d),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+    Check(
+        "置顶区内部可向上移动",
+        history.MoveToSlot(a, 0) && SameOrder(a, c, b, d),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    Check(
+        "普通记录拖到置顶区时只落在普通区开头",
+        history.MoveToSlot(d, 0) &&
+        IndexOf(d) == history.PinnedCount &&
+        !d.IsPinned &&
+        SameOrder(a, c, d, b),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+    Check(
+        "置顶记录拖到普通区时只落在置顶区末尾",
+        history.MoveToSlot(a, history.Entries.Count) &&
+        IndexOf(a) == history.PinnedCount - 1 &&
+        a.IsPinned &&
+        SameOrder(c, a, d, b),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    var beforeInvalidMove = history.Entries.ToList();
+    Check(
+        "移动到自身不改变顺序",
+        !history.MoveToSlot(b, IndexOf(b)) && history.Entries.SequenceEqual(beforeInvalidMove),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    Check(
+        "取消置顶后回到普通区且不改变其余顺序",
+        history.SetPinned(a, false) &&
+        !a.IsPinned &&
+        IndexOf(a) == history.PinnedCount &&
+        SameOrder(c, a, d, b),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    var beforeFavorite = history.Entries.ToList();
+    Check(
+        "收藏只改变状态不移动记录",
+        history.SetFavorite(d, true) &&
+        d.IsFavorite &&
+        history.Entries.SequenceEqual(beforeFavorite),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+    Check(
+        "取消收藏后状态清除且位置不变",
+        history.SetFavorite(d, false) &&
+        !d.IsFavorite &&
+        history.Entries.SequenceEqual(beforeFavorite),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    history.AddOrPromote("新记录");
+    Check(
+        "新记录插入普通区首位而不是置顶区",
+        history.Entries[history.PinnedCount].Text == "新记录" &&
+        !history.Entries[history.PinnedCount].IsPinned,
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    history.AddOrPromote(c.Text);
+    Check(
+        "重复内容置顶记录提升到置顶区首位且仍保持置顶",
+        history.Entries[0] == c && c.IsPinned && history.PinnedCount == 1,
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+}
+
+void TestHistoryOrganizationViewModel()
+{
+    static ClipboardEntry Make(string text) => new()
+    {
+        Id = Guid.NewGuid(),
+        Text = text,
+        CreatedAt = DateTime.Now,
+        UpdatedAt = DateTime.Now,
+    };
+
+    var history = new ClipboardHistory();
+    var first = Make("first");
+    var second = Make("second");
+    var third = Make("third");
+    var fourth = Make("fourth");
+    history.ReplaceAll(new[] { first, second, third, fourth });
+
+    using var service = new ClipboardService(history);
+    var viewModel = new MainViewModel(history, service);
+
+    Check(
+        "普通状态下允许拖动排序",
+        viewModel.CanReorder && !viewModel.IsSearchActive);
+
+    Check(
+        "ViewModel 向下移动记录",
+        viewModel.MoveEntry(first, third, after: true) &&
+        history.Entries.SequenceEqual(new[] { second, third, first, fourth }) &&
+        viewModel.StatusText.Contains("已调整", StringComparison.Ordinal),
+        viewModel.StatusText);
+    Check(
+        "ViewModel 向上移动记录",
+        viewModel.MoveEntry(first, second, after: false) &&
+        history.Entries.SequenceEqual(new[] { first, second, third, fourth }),
+        viewModel.StatusText);
+
+    viewModel.SelectedItem = first;
+    viewModel.TogglePinned(third);
+    Check(
+        "置顶指定记录后进入置顶区",
+        third.IsPinned &&
+        history.Entries[0] == third &&
+        history.PinnedCount == 1 &&
+        viewModel.StatusText.Contains("已置顶", StringComparison.Ordinal),
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    viewModel.SelectedItem = first;
+    viewModel.TogglePinned(second);
+    Check(
+        "右键操作针对传入记录而不是当前选中项",
+        second.IsPinned &&
+        !first.IsPinned &&
+        history.Entries[0] == second &&
+        history.PinnedCount == 2,
+        viewModel.SelectedItem?.Text ?? "(null)");
+
+    viewModel.TogglePinned(second);
+    Check(
+        "取消置顶后返回普通区",
+        !second.IsPinned &&
+        history.Entries.IndexOf(second) == history.PinnedCount &&
+        history.PinnedCount == 1,
+        string.Join(",", history.Entries.Select(entry => entry.Text)));
+
+    var beforeCross = history.Entries.ToList();
+    Check(
+        "跨区域拖动被拒绝且不改变置顶状态",
+        !viewModel.MoveEntry(first, third, after: true) &&
+        history.Entries.SequenceEqual(beforeCross) &&
+        first.IsPinned == false &&
+        third.IsPinned == true &&
+        viewModel.StatusText.Contains("跨置顶区", StringComparison.Ordinal),
+        viewModel.StatusText);
+
+    viewModel.SearchText = "first";
+    var beforeSearchDrag = history.Entries.ToList();
+    Check(
+        "搜索过滤时禁用拖动排序",
+        !viewModel.CanReorder &&
+        viewModel.IsSearchActive &&
+        !viewModel.MoveEntry(first, second, after: true) &&
+        history.Entries.SequenceEqual(beforeSearchDrag) &&
+        viewModel.StatusText.Contains("搜索", StringComparison.Ordinal),
+        viewModel.StatusText);
+
+    viewModel.SearchText = string.Empty;
+    Check("清空搜索后恢复拖动能力", viewModel.CanReorder && !viewModel.IsSearchActive);
+
+    viewModel.SetSelectionMode(true);
+    Check(
+        "多选模式禁用拖动排序",
+        !viewModel.CanReorder &&
+        !viewModel.MoveEntry(first, second, after: true) &&
+        viewModel.StatusText.Contains("当前模式", StringComparison.Ordinal),
+        viewModel.StatusText);
+    viewModel.SetSelectionMode(false);
+
+    var favoriteIndex = history.Entries.IndexOf(fourth);
+    viewModel.ToggleFavorite(fourth);
+    Check(
+        "收藏指定记录且不移动",
+        fourth.IsFavorite &&
+        history.Entries.IndexOf(fourth) == favoriteIndex &&
+        viewModel.StatusText.Contains("已收藏", StringComparison.Ordinal),
+        viewModel.StatusText);
+
+    viewModel.TogglePinned(fourth);
+    Check(
+        "置顶与收藏可以同时存在",
+        fourth.IsPinned && fourth.IsFavorite && history.Entries[0] == fourth,
+        $"pinned={fourth.IsPinned} favorite={fourth.IsFavorite}");
+
+    viewModel.ToggleFavorite(fourth);
+    Check(
+        "取消收藏不影响置顶状态",
+        !fourth.IsFavorite && fourth.IsPinned,
+        $"pinned={fourth.IsPinned} favorite={fourth.IsFavorite}");
+}
+
+void TestHistoryOrganizationPersistence()
+{
+    var directory = Path.Combine(root, "history-organization-persist");
+    Directory.CreateDirectory(directory);
+    var storage = new ClipboardStorage(directory);
+    var history = new ClipboardHistory();
+    var pinned = new ClipboardEntry
+    {
+        Id = Guid.NewGuid(),
+        Text = "置顶并收藏",
+        CreatedAt = DateTime.Now.AddMinutes(-1),
+        UpdatedAt = DateTime.Now.AddMinutes(-1),
+    };
+    var normal = new ClipboardEntry
+    {
+        Id = Guid.NewGuid(),
+        Text = "普通记录",
+        CreatedAt = DateTime.Now,
+        UpdatedAt = DateTime.Now,
+    };
+    history.ReplaceAll(new[] { normal, pinned });
+    history.SetPinned(pinned, true);
+    history.SetFavorite(pinned, true);
+
+    using (var persistence = new HistoryPersistence(storage, history))
+    {
+        var saved = persistence.SaveCurrentAsync().GetAwaiter().GetResult();
+        Check("排序/置顶/收藏保存成功", saved.Success, saved.Error ?? "(null)");
+    }
+
+    var stored = storage.Load();
+    Check(
+        "保存文件包含置顶和收藏状态",
+        stored.Warning is null &&
+        stored.Entries.Count == 2 &&
+        stored.Entries[0].Id == pinned.Id &&
+        stored.Entries[0].IsPinned &&
+        stored.Entries[0].IsFavorite &&
+        !stored.Entries[1].IsPinned &&
+        !stored.Entries[1].IsFavorite,
+        $"warning={stored.Warning ?? "(null)"} count={stored.Entries.Count}");
+
+    var restarted = new ClipboardHistory();
+    using (var persistence = new HistoryPersistence(storage, restarted))
+    {
+        var warning = persistence.Load();
+        Check("重启加载历史无警告", warning is null, warning ?? "(null)");
+    }
+
+    Check(
+        "重启后恢复顺序、置顶和收藏",
+        restarted.Entries.Count == 2 &&
+        restarted.Entries[0].Id == pinned.Id &&
+        restarted.Entries[0].IsPinned &&
+        restarted.Entries[0].IsFavorite &&
+        restarted.Entries[1].Id == normal.Id &&
+        !restarted.Entries[1].IsPinned &&
+        !restarted.Entries[1].IsFavorite,
+        string.Join(",", restarted.Entries.Select(entry => $"{entry.Text}:{entry.IsPinned}/{entry.IsFavorite}")));
+}
+
+void TestHistoryMarkerBrushes()
+{
+    foreach (var themeName in new[] { "Light", "Dark" })
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Styles", $"ThemeColors.{themeName}.xaml");
+        var document = XDocument.Load(path);
+        var xNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var brushes = document.Descendants()
+            .Where(element => element.Name.LocalName == "SolidColorBrush")
+            .Select(element => new
+            {
+                Key = (string?)element.Attribute(xNamespace + "Key"),
+                Color = (string?)element.Attribute("Color"),
+            })
+            .Where(item => item.Key is not null && item.Color is not null)
+            .ToDictionary(
+                item => item.Key!,
+                item => (Color)ColorConverter.ConvertFromString(item.Color!)!);
+
+        var pinned = brushes["PinnedMarkerBrush"];
+        var favorite = brushes["FavoriteMarkerBrush"];
+        Check(
+            $"{themeName} 主题置顶标记为红色",
+            pinned.R > pinned.G && pinned.R > pinned.B,
+            pinned.ToString());
+        Check(
+            $"{themeName} 主题收藏标记为蓝色",
+            favorite.B > favorite.R && favorite.B > favorite.G,
+            favorite.ToString());
+    }
+}
+
 void TestHistoryBackwardCompatibility()
 {
     var directory = Path.Combine(root, "history");
@@ -2033,6 +2365,12 @@ void TestHistoryBackwardCompatibility()
         "V0.1 历史文件仍可读取",
         result.Warning is null && result.Entries.Count == 1 && result.Entries[0].Text == "V0.1 旧数据",
         $"count={result.Entries.Count} warning={result.Warning ?? "(null)"}");
+    Check(
+        "旧历史缺少置顶/收藏字段时按普通未收藏加载",
+        result.Entries.Count == 1 &&
+        !result.Entries[0].IsPinned &&
+        !result.Entries[0].IsFavorite,
+        $"pinned={result.Entries[0].IsPinned} favorite={result.Entries[0].IsFavorite}");
 }
 
 void TestStartupRegistration()

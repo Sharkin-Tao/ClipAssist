@@ -147,6 +147,34 @@ public partial class FloatingWindow : Window
         ExpandRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// 拖动自定义标题栏或标题栏中的拖动条移动浮窗。
+    /// 关闭按钮位于独立列，不经过这里，因此不会拦截关闭点击。
+    /// </summary>
+    private void OnTitleBarDragAreaMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        try
+        {
+            DragMove();
+        }
+        catch (InvalidOperationException)
+        {
+            // 鼠标按键已在拖动开始前释放时 DragMove 会抛出，不影响窗口。
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         FocusSearchBox();

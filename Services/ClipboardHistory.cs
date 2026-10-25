@@ -33,8 +33,15 @@ public sealed class ClipboardHistory
     /// <summary>集合内容发生变化时触发，供 ViewModel 刷新统计信息。</summary>
     public event EventHandler? Changed;
 
+    /// <summary>当前置顶记录数。置顶记录始终占据集合最前面的连续区间。</summary>
+    public int PinnedCount => _entries.Count(entry => entry.IsPinned);
+
+    /// <summary>返回记录在底层集合中的真实索引；不存在时返回 -1。</summary>
+    public int IndexOf(ClipboardEntry entry) => _entries.IndexOf(entry);
+
     /// <summary>
-    /// 加入一段文本：已存在则更新时间并移到顶部，不存在则新建。
+    /// 加入一段文本：已存在则更新时间并移到所属区域顶部，不存在则新建。
+    /// 新记录默认是普通记录，不会插到置顶记录前面。
     /// 空白文本会被忽略并返回 null。
     /// </summary>
     public ClipboardEntry? AddOrPromote(string? text)
@@ -51,7 +58,10 @@ public sealed class ClipboardHistory
         {
             _entries.Remove(existing);
             existing.UpdatedAt = DateTime.Now;
-            _entries.Insert(0, existing);
+
+            // 置顶状态只能由右键菜单修改；重复复制只把记录提到所属区域顶部。
+            var targetIndex = existing.IsPinned ? 0 : PinnedCount;
+            _entries.Insert(targetIndex, existing);
 
             Changed?.Invoke(this, EventArgs.Empty);
             return existing;
@@ -65,7 +75,8 @@ public sealed class ClipboardHistory
             UpdatedAt = now,
         };
 
-        _entries.Insert(0, created);
+        // 普通记录必须排在所有置顶记录之后。
+        _entries.Insert(PinnedCount, created);
         TrimToLimit();
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -94,22 +105,91 @@ public sealed class ClipboardHistory
 
         _entries.Clear();
 
-        foreach (var entry in entries)
+        // 先按文件中的顺序截断，再稳定分组：置顶记录在前，普通记录在后。
+        // OrderByDescending 是稳定排序，两组内部都保留原有相对顺序。
+        var accepted = entries
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.Text))
+            .Take(MaxEntries)
+            .OrderByDescending(entry => entry.IsPinned);
+
+        foreach (var entry in accepted)
         {
-            if (string.IsNullOrWhiteSpace(entry.Text))
-            {
-                continue;
-            }
-
             _entries.Add(entry);
-
-            if (_entries.Count >= MaxEntries)
-            {
-                break;
-            }
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// 修改置顶状态。置顶时插入置顶区首位；取消置顶时插入普通区首位。
+    /// 不创建副本、不修改文本和时间，状态只能通过这个方法变更。
+    /// </summary>
+    public bool SetPinned(ClipboardEntry entry, bool pinned)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        if (!_entries.Contains(entry) || entry.IsPinned == pinned)
+        {
+            return false;
+        }
+
+        entry.IsPinned = pinned;
+        _entries.Remove(entry);
+        _entries.Insert(pinned ? 0 : PinnedCount, entry);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>
+    /// 修改收藏状态。收藏不改变列表位置，也不会影响置顶状态。
+    /// </summary>
+    public bool SetFavorite(ClipboardEntry entry, bool favorite)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        if (!_entries.Contains(entry) || entry.IsFavorite == favorite)
+        {
+            return false;
+        }
+
+        entry.IsFavorite = favorite;
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>
+    /// 把记录移动到目标插入位置（0 表示放到区域最前，Count 表示放到最后）。
+    /// 位置会被限制在记录所属的置顶/普通区域内，因此拖动不会改变置顶状态。
+    /// </summary>
+    public bool MoveToSlot(ClipboardEntry entry, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var fromIndex = _entries.IndexOf(entry);
+        if (fromIndex < 0)
+        {
+            return false;
+        }
+
+        var pinnedCount = PinnedCount;
+        var minSlot = entry.IsPinned ? 0 : pinnedCount;
+        var maxSlot = entry.IsPinned ? pinnedCount : _entries.Count;
+        slot = Math.Clamp(slot, minSlot, maxSlot);
+
+        // 目标 slot 是“插入到该下标之前”；从前往后移动时，移除源项会让后面的下标前移一位。
+        if (fromIndex < slot)
+        {
+            slot--;
+        }
+
+        if (slot == fromIndex)
+        {
+            return false;
+        }
+
+        _entries.Move(fromIndex, slot);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
     }
 
     /// <summary>
@@ -167,6 +247,9 @@ public sealed class ClipboardHistory
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>标签关联发生变化时触发防抖保存；不改变记录顺序和内容。</summary>
+    public void NotifyTagsChanged() => Changed?.Invoke(this, EventArgs.Empty);
 
     /// <summary>超出上限时从尾部（最旧）开始删除。</summary>
     private void TrimToLimit()

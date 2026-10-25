@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using ClipAssist.Infrastructure;
+using ClipAssist.Localization;
 using ClipAssist.Models;
 using ClipAssist.Services;
 using ClipAssist.Views;
@@ -20,12 +21,14 @@ public sealed class MainViewModel : ObservableObject
 {
     private readonly ClipboardHistory _history;
     private readonly ClipboardService _clipboardService;
-    private readonly Func<string, string, bool> _confirmDelete;
+    private readonly TagService? _tagService;
+    private readonly Func<string, string, string, bool> _confirmDelete;
     private readonly Func<Action<bool>?, Task<HistorySaveResult>> _saveHistory;
     private readonly ObservableCollection<ClipboardEntry> _selectedEntries = new();
 
     private string _searchText = string.Empty;
     private ClipboardEntry? _selectedItem;
+    private TagFilterItem? _selectedTagFilter;
     private string _statusText = string.Empty;
     private string _emptyHintText = string.Empty;
     private bool _isListEmpty;
@@ -37,19 +40,26 @@ public sealed class MainViewModel : ObservableObject
         ClipboardService clipboardService,
         string? initialNotice = null,
         Func<string, string, bool>? confirmDelete = null,
-        Func<Action<bool>?, Task<HistorySaveResult>>? saveHistory = null)
+        Func<Action<bool>?, Task<HistorySaveResult>>? saveHistory = null,
+        TagService? tagService = null)
     {
         _history = history ?? throw new ArgumentNullException(nameof(history));
         _clipboardService = clipboardService ?? throw new ArgumentNullException(nameof(clipboardService));
-        _confirmDelete = confirmDelete ?? ConfirmDeleteWithDialog;
+        _tagService = tagService;
+        _confirmDelete = confirmDelete is null
+            ? ConfirmDeleteWithDialog
+            : (title, message, _) => confirmDelete(title, message);
         _saveHistory = saveHistory ?? SaveHistoryInMemory;
 
         _history.Changed += OnHistoryChanged;
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
         _selectedEntries.CollectionChanged += OnSelectedEntriesChanged;
 
-        // 默认视图 + 过滤谓词：搜索只影响显示，不修改历史数据。
+        // 默认视图 + 过滤谓词：搜索和标签只影响显示，不修改历史数据。
         Items = CollectionViewSource.GetDefaultView(_history.Entries);
-        Items.Filter = MatchesSearch;
+        TagFilters = new ObservableCollection<TagFilterItem>();
+        RebuildTagFilters();
+        Items.Filter = MatchesFilter;
 
         CopyCommand = new RelayCommand(CopySelected, () => SelectedItem is not null);
         ClearCommand = new RelayCommand(
@@ -80,19 +90,12 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>请求界面清空 ListBox 的多选集合（例如搜索条件改变或退出多选）。</summary>
     public event EventHandler? SelectionResetRequested;
 
-    private static bool ConfirmDeleteWithDialog(string title, string message)
+    private static bool ConfirmDeleteWithDialog(string title, string message, string confirmText)
     {
         var owner = Application.Current?.Windows
             .Cast<Window>()
             .FirstOrDefault(window => window.IsActive)
             ?? Application.Current?.MainWindow;
-
-        // 标题已经区分操作类型；按钮文案只在这里映射，不改动确认委托签名。
-        var confirmText = title.StartsWith("清空", StringComparison.Ordinal)
-            ? "清空历史"
-            : title.Contains("选中", StringComparison.Ordinal)
-                ? "删除选中"
-                : "删除";
 
         return ConfirmDialog.Show(owner, title, message, confirmText);
     }
@@ -116,6 +119,14 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>经过搜索过滤后的视图，绑定给 ListBox。</summary>
     public ICollectionView Items { get; }
 
+    /// <summary>标签栏：内置“全部”“收藏”，后面是自定义标签。</summary>
+    public ObservableCollection<TagFilterItem> TagFilters { get; }
+
+    public TagFilterItem? SelectedTagFilter => _selectedTagFilter;
+
+    public IReadOnlyList<ClipboardTag> AvailableTags =>
+        _tagService is null ? Array.Empty<ClipboardTag>() : _tagService.Tags.ToList();
+
     public string SearchText
     {
         get => _searchText;
@@ -126,6 +137,8 @@ public sealed class MainViewModel : ObservableObject
                 // 搜索条件变化后旧选择可能被隐藏；无论单选还是多选都清空，
                 // 防止多选里残留看不见的旧记录被批量删除。
                 ClearSelection();
+                OnPropertyChanged(nameof(CanReorder));
+                OnPropertyChanged(nameof(IsSearchActive));
                 RefreshView();
             }
         }
@@ -155,6 +168,7 @@ public sealed class MainViewModel : ObservableObject
 
             OnPropertyChanged(nameof(ListSelectionMode));
             OnPropertyChanged(nameof(SelectionModeButtonText));
+            OnPropertyChanged(nameof(CanReorder));
             CommandManager.InvalidateRequerySuggested();
         }
     }
@@ -163,13 +177,135 @@ public sealed class MainViewModel : ObservableObject
     public SelectionMode ListSelectionMode =>
         IsSelectionMode ? SelectionMode.Multiple : SelectionMode.Single;
 
-    public string SelectionModeButtonText => IsSelectionMode ? "退出多选" : "多选";
+    /// <summary>
+    /// 搜索过滤时 ListBox 的索引和真实集合不一致，直接禁用内部排序，
+    /// 避免把过滤视图的索引当成原始集合索引。
+    /// 多选模式下也禁用，防止拖动与批量选择互相干扰。
+    /// </summary>
+    public bool CanReorder => !IsSelectionMode && string.IsNullOrWhiteSpace(_searchText);
+
+    public bool IsSearchActive => !string.IsNullOrWhiteSpace(_searchText);
+
+    public bool IsTagFilterActive => _selectedTagFilter is { Kind: not TagFilterKind.All };
+
+    /// <summary>切换标签过滤。只改变视图，不改动历史集合或原始排序。</summary>
+    public void SelectTagFilter(TagFilterItem? filter)
+    {
+        if (filter is null || !TagFilters.Contains(filter))
+        {
+            return;
+        }
+
+        foreach (var item in TagFilters)
+        {
+            item.SetSelected(ReferenceEquals(item, filter));
+        }
+
+        _selectedTagFilter = filter;
+        ClearSelection();
+        RefreshView();
+    }
+
+    public TagCreationResult CreateTag(string? name, string? iconKey, string? colorHex)
+    {
+        if (_tagService is null)
+        {
+            return new TagCreationResult(null, L.Get("Tag.ServiceMissing"));
+        }
+
+        var result = _tagService.Create(name, iconKey, colorHex);
+        if (result.Tag is null)
+        {
+            return result;
+        }
+
+        RebuildTagFilters(result.Tag.Id);
+        ClearSelection();
+        RefreshView();
+        StatusText = L.Format("Tag.CreateSuccess", result.Tag.Name);
+        return result;
+    }
+
+    public string? DeleteTag(ClipboardTag tag)
+    {
+        if (_tagService is null)
+        {
+            return L.Get("Tag.ServiceMissing");
+        }
+
+        var error = _tagService.Delete(tag);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        RebuildTagFilters();
+        ClearSelection();
+        RefreshView();
+        StatusText = L.Format("Tag.DeleteSuccess", tag.Name);
+        return null;
+    }
+
+    public void SetEntryTags(ClipboardEntry entry, IEnumerable<ClipboardTag> tags)
+    {
+        if (_tagService is null)
+        {
+            return;
+        }
+
+        _tagService.SetEntryTags(entry, tags);
+        RefreshView();
+        StatusText = L.Get("Tag.Updated");
+    }
+
+    private void RebuildTagFilters(Guid? selectTagId = null)
+    {
+        var previousKind = _selectedTagFilter?.Kind;
+        var previousTagId = _selectedTagFilter?.Tag?.Id;
+
+        TagFilters.Clear();
+        var all = TagFilterItem.CreateAll();
+        var favorites = TagFilterItem.CreateFavorites();
+        TagFilters.Add(all);
+        TagFilters.Add(favorites);
+
+        if (_tagService is not null)
+        {
+            foreach (var tag in _tagService.Tags)
+            {
+                TagFilters.Add(TagFilterItem.CreateCustom(tag));
+            }
+        }
+
+        TagFilterItem? target = selectTagId is Guid id
+            ? TagFilters.FirstOrDefault(item => item.Tag?.Id == id)
+            : null;
+
+        target ??= previousKind switch
+        {
+            TagFilterKind.Favorites => favorites,
+            TagFilterKind.Custom when previousTagId is Guid tagId =>
+                TagFilters.FirstOrDefault(item => item.Tag?.Id == tagId),
+            _ => all,
+        };
+
+        target ??= all;
+        foreach (var item in TagFilters)
+        {
+            item.SetSelected(ReferenceEquals(item, target));
+        }
+
+        _selectedTagFilter = target;
+    }
+
+    public string SelectionModeButtonText =>
+        L.Get(IsSelectionMode ? "Main.ExitSelection" : "Main.ToggleSelection");
 
     public int SelectedCount => _selectedEntries.Count;
 
     public bool HasSelection => SelectedCount > 0;
 
-    public string SelectionCountText => $"已选 {SelectedCount} 条 · 仅当前显示结果";
+    public string SelectionCountText => L.Format("Main.SelectionCount", SelectedCount);
 
     /// <summary>当前过滤后的可见记录；不包含被搜索隐藏的记录。</summary>
     public IReadOnlyList<ClipboardEntry> VisibleEntries =>
@@ -201,9 +337,37 @@ public sealed class MainViewModel : ObservableObject
 
     public ICommand BatchDeleteCommand { get; }
 
-    /// <summary>搜索谓词：忽略大小写，先去掉首尾空格。</summary>
-    private bool MatchesSearch(object item) =>
-        item is ClipboardEntry entry && ClipboardSearchMatcher.Matches(entry, _searchText);
+    /// <summary>列表过滤谓词：搜索与当前标签必须同时满足。</summary>
+    private bool MatchesFilter(object item) =>
+        item is ClipboardEntry entry && MatchesFilter(entry);
+
+    private bool MatchesFilter(ClipboardEntry entry)
+    {
+        if (!ClipboardSearchMatcher.Matches(entry, _searchText))
+        {
+            return false;
+        }
+
+        return _selectedTagFilter?.Kind switch
+        {
+            TagFilterKind.Favorites => entry.IsFavorite,
+            TagFilterKind.Custom => _selectedTagFilter.Tag is not null &&
+                                    entry.Tags.Contains(_selectedTagFilter.Tag),
+            _ => true,
+        };
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        foreach (var filter in TagFilters)
+        {
+            filter.RefreshName();
+        }
+
+        OnPropertyChanged(nameof(SelectionModeButtonText));
+        OnPropertyChanged(nameof(SelectionCountText));
+        RefreshView();
+    }
 
     private void OnHistoryChanged(object? sender, EventArgs e)
     {
@@ -295,22 +459,44 @@ public sealed class MainViewModel : ObservableObject
         Items.Refresh();
 
         var total = _history.Entries.Count;
-        var visible = _history.Entries.Count(entry => MatchesSearch(entry));
+        var visible = _history.Entries.Count(MatchesFilter);
+        var pinned = _history.PinnedCount;
+        var favorite = _history.Entries.Count(entry => entry.IsFavorite);
+        var tagFiltered = _selectedTagFilter is { Kind: not TagFilterKind.All };
+        var filtered = !string.IsNullOrWhiteSpace(_searchText) || tagFiltered;
 
         IsListEmpty = visible == 0;
         EmptyHintText = total == 0
-            ? "还没有记录。复制一段文字试试。"
-            : "没有匹配的历史记录";
+            ? L.Get("Main.EmptyAll")
+            : !string.IsNullOrWhiteSpace(_searchText)
+                ? L.Get("Main.EmptySearch")
+                : _selectedTagFilter?.Kind switch
+                {
+                    TagFilterKind.Favorites => L.Get("Tag.EmptyFavorites"),
+                    TagFilterKind.Custom => L.Format("Tag.EmptyCustom", _selectedTagFilter.Name),
+                    _ => L.Get("Main.EmptySearch"),
+                };
 
         if (total == 0)
         {
-            StatusText = "暂无记录";
+            StatusText = L.Get("Main.StatusEmpty");
             return;
         }
 
-        StatusText = string.IsNullOrWhiteSpace(_searchText)
-            ? $"共 {total} 条记录 · 上限 {_history.MaxEntries}"
-            : $"匹配 {visible} / {total} 条 · 上限 {_history.MaxEntries}";
+        StatusText = filtered
+            ? L.Format(
+                "Main.StatusFilteredDetail",
+                visible,
+                total,
+                pinned,
+                favorite,
+                _history.MaxEntries)
+            : L.Format(
+                "Main.StatusDetail",
+                total,
+                pinned,
+                favorite,
+                _history.MaxEntries);
     }
 
     public async Task DeleteEntryAsync(ClipboardEntry? entry)
@@ -351,32 +537,43 @@ public sealed class MainViewModel : ObservableObject
 
         if (ids.Count == 0)
         {
-            StatusText = "要删除的记录已不存在。";
+            StatusText = L.Get("Main.RecordMissing");
             return;
         }
 
         var count = ids.Count;
+        string title;
+        string message;
+        string confirmText;
+
+        if (clearAll)
+        {
+            title = L.Get("Main.ClearTitle");
+            message = L.Get("Main.ClearDetail");
+            confirmText = L.Get("Main.ConfirmClear");
+        }
+        else if (batch)
+        {
+            title = L.Get("Main.DeleteSelectedTitle");
+            message = L.Format("Main.DeleteSelectedDetail", count);
+            confirmText = L.Get("Main.ConfirmDeleteSelected");
+        }
+        else
+        {
+            title = L.Get("Main.DeleteOneTitle");
+            message = L.Format("Main.DeleteOneDetail", PreviewForDialog(targets[0].Text));
+            confirmText = L.Get("Main.ConfirmDelete");
+        }
+
         bool confirmed;
 
         try
         {
-            confirmed = clearAll
-                ? _confirmDelete(
-                    "清空剪贴板历史？",
-                    "此操作将删除全部剪贴板历史记录，请确认是否继续。\n\n删除后无法恢复。")
-                : batch
-                    ? _confirmDelete(
-                        "删除选中的记录？",
-                        $"确定删除选中的 {count} 条记录吗？\n\n" +
-                        "只删除当前选中的记录，不会影响未选中的记录。\n删除后无法恢复。")
-                    : _confirmDelete(
-                        "删除这条记录？",
-                        "确认后将删除这条剪贴板历史记录。\n\n" +
-                        $"{PreviewForDialog(targets[0].Text)}\n\n删除后无法恢复。");
+            confirmed = _confirmDelete(title, message, confirmText);
         }
         catch (Exception ex)
         {
-            StatusText = $"删除确认失败：{ex.Message}";
+            StatusText = L.Format("Main.DeleteConfirmFailed", ex.Message);
             return;
         }
 
@@ -392,7 +589,7 @@ public sealed class MainViewModel : ObservableObject
         if (removed.Count == 0)
         {
             _deleteInProgress = false;
-            StatusText = "要删除的记录已不存在。";
+            StatusText = L.Get("Main.RecordMissing");
             CommandManager.InvalidateRequerySuggested();
             return;
         }
@@ -421,7 +618,7 @@ public sealed class MainViewModel : ObservableObject
                     _history.Restore(removed);
                 }
 
-                StatusText = saveResult.Error ?? "删除失败：历史记录保存失败，已恢复记录。";
+                StatusText = saveResult.Error ?? L.Get("Main.DeleteSaveFailed");
                 return;
             }
 
@@ -447,8 +644,8 @@ public sealed class MainViewModel : ObservableObject
             }
 
             StatusText = clearAll
-                ? $"已清空 {count} 条历史记录"
-                : count == 1 ? "已删除 1 条记录" : $"已删除 {count} 条记录";
+                ? L.Format("Main.ClearedDetail", count)
+                : count == 1 ? L.Get("Main.DeletedOne") : L.Format("Main.DeletedMany", count);
         }
         catch (Exception ex)
         {
@@ -458,8 +655,8 @@ public sealed class MainViewModel : ObservableObject
             }
 
             StatusText = committed
-                ? $"已删除 {count} 条记录，但界面选择状态更新失败：{ex.Message}"
-                : $"删除失败：{ex.Message}";
+                ? L.Format("Main.DeletedUiFailed", count, ex.Message)
+                : L.Format("Main.DeleteFailed", ex.Message);
         }
         finally
         {
@@ -479,6 +676,113 @@ public sealed class MainViewModel : ObservableObject
         return preview.Length <= 100 ? preview : preview[..100] + "…";
     }
 
+    /// <summary>
+    /// 把一条记录移动到另一条记录之前/之后。只允许在同一置顶区域内移动；
+    /// 目标区域不同时拒绝操作，置顶状态保持不变。
+    /// </summary>
+    public bool MoveEntry(ClipboardEntry? source, ClipboardEntry? target, bool after)
+    {
+        if (source is null || target is null || ReferenceEquals(source, target))
+        {
+            return false;
+        }
+
+        if (!CanReorder)
+        {
+            StatusText = IsSearchActive
+                ? L.Get("Main.ReorderBlockedSearch")
+                : L.Get("Main.ReorderBlockedMode");
+            return false;
+        }
+
+        if (!_history.Entries.Contains(source) || !_history.Entries.Contains(target))
+        {
+            return false;
+        }
+
+        if (source.IsPinned != target.IsPinned)
+        {
+            StatusText = L.Get("Main.ReorderBlockedPinned");
+            return false;
+        }
+
+        var targetIndex = _history.IndexOf(target);
+        if (targetIndex < 0)
+        {
+            return false;
+        }
+
+        var moved = _history.MoveToSlot(source, after ? targetIndex + 1 : targetIndex);
+        if (!moved)
+        {
+            StatusText = L.Get("Main.ReorderUnchanged");
+            return false;
+        }
+
+        SelectedItem = source;
+        StatusText = L.Get("Main.ReorderDone");
+        return true;
+    }
+
+    /// <summary>无目标记录时移动到所属区域的开头或末尾。</summary>
+    public bool MoveEntryToBoundary(ClipboardEntry? source, bool toEnd)
+    {
+        if (source is null || !CanReorder || !_history.Entries.Contains(source))
+        {
+            return false;
+        }
+
+        var slot = source.IsPinned
+            ? (toEnd ? _history.PinnedCount : 0)
+            : (toEnd ? _history.Entries.Count : _history.PinnedCount);
+
+        if (!_history.MoveToSlot(source, slot))
+        {
+            StatusText = L.Get("Main.ReorderUnchanged");
+            return false;
+        }
+
+        SelectedItem = source;
+        StatusText = L.Get("Main.ReorderDone");
+        return true;
+    }
+
+    /// <summary>右键菜单：切换指定记录的置顶状态。</summary>
+    public void TogglePinned(ClipboardEntry? entry)
+    {
+        if (entry is null || !_history.Entries.Contains(entry))
+        {
+            return;
+        }
+
+        var pinned = !entry.IsPinned;
+        if (!_history.SetPinned(entry, pinned))
+        {
+            return;
+        }
+
+        SelectedItem = entry;
+        StatusText = L.Get(pinned ? "Main.PinnedOn" : "Main.PinnedOff");
+    }
+
+    /// <summary>右键菜单：切换指定记录的收藏状态，不改变列表位置。</summary>
+    public void ToggleFavorite(ClipboardEntry? entry)
+    {
+        if (entry is null || !_history.Entries.Contains(entry))
+        {
+            return;
+        }
+
+        var favorite = !entry.IsFavorite;
+        if (!_history.SetFavorite(entry, favorite))
+        {
+            return;
+        }
+
+        SelectedItem = entry;
+        StatusText = L.Get(favorite ? "Main.FavoriteOn" : "Main.FavoriteOff");
+    }
+
     private void CopySelected() => CopyEntry(SelectedItem);
 
     /// <summary>
@@ -494,7 +798,7 @@ public sealed class MainViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(entry.Text))
         {
-            StatusText = "复制失败：这条记录没有可复制的文本。";
+            StatusText = L.Get("Main.CopyNoText");
             return;
         }
 
@@ -505,14 +809,14 @@ public sealed class MainViewModel : ObservableObject
         {
             // 由 ClipboardService 负责“抑制自己写入造成的重复记录”。
             _clipboardService.CopyToClipboard(entry.Text);
-            StatusText = "已复制到剪贴板";
+            StatusText = L.Get("Main.CopySuccess");
         }
         catch (Exception ex)
         {
             // 先给出明确失败提示，再弹出具体原因；绝不显示“已复制”。
-            StatusText = "复制失败：剪贴板可能被其他程序占用。";
+            StatusText = L.Get("Main.CopyBusy");
             MessageBox.Show(
-                $"写入剪贴板失败：{ex.Message}",
+                L.Format("Main.CopyWriteFailed", ex.Message),
                 "ClipAssist",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

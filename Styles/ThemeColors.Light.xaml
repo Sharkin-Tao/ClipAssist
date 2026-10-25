@@ -24,5 +24,10 @@
     <SolidColorBrush x:Key="PopupBorderBrush" Color="#D0D0D0" />
     <SolidColorBrush x:Key="ToolTipBackgroundBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="ToolTipBorderBrush" Color="#D0D0D0" />
+    <!-- 浮窗标题栏拖动条：浅色背景上用深灰保证可见，同时保持低调。 -->
+    <SolidColorBrush x:Key="TitleBarDragHandleBrush" Color="#8A8A8A" />
+    <!-- 历史状态标记：置顶红、收藏蓝；宽度很小，颜色需足够清晰。 -->
+    <SolidColorBrush x:Key="PinnedMarkerBrush" Color="#C42B1C" />
+    <SolidColorBrush x:Key="FavoriteMarkerBrush" Color="#0067C0" />
 
 </ResourceDictionary>

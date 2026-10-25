@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using ClipAssist.Infrastructure;
+using ClipAssist.Localization;
 
 namespace ClipAssist.Services;
 
@@ -8,8 +9,16 @@ namespace ClipAssist.Services;
 /// 写进 JSON 文件的一条记录。
 /// 单独定义而不直接序列化 ClipboardEntry，是为了不把 Preview、TimeText
 /// 这类“界面用的计算属性”也写进文件。
+/// 新增的状态字段带默认值，旧版本文件缺少这些字段时按普通、未收藏加载。
 /// </summary>
-public sealed record StoredEntry(Guid Id, string Text, DateTime CreatedAt, DateTime UpdatedAt);
+public sealed record StoredEntry(
+    Guid Id,
+    string Text,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    bool IsPinned = false,
+    bool IsFavorite = false,
+    List<Guid>? TagIds = null);
 
 /// <summary>读取结果：记录 + 需要提示用户的问题（正常时为 null）。</summary>
 public sealed record LoadResult(IReadOnlyList<StoredEntry> Entries, string? Warning);
@@ -64,7 +73,7 @@ public sealed class ClipboardStorage
 
             if (entries is null)
             {
-                return new LoadResult(Array.Empty<StoredEntry>(), "历史文件内容为空，已从空历史开始。");
+                return new LoadResult(Array.Empty<StoredEntry>(), L.Get("Storage.HistoryEmptyWarning"));
             }
 
             return new LoadResult(entries, null);
@@ -75,7 +84,7 @@ public sealed class ClipboardStorage
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new LoadResult(Array.Empty<StoredEntry>(), $"读取历史文件失败：{ex.Message}");
+            return new LoadResult(Array.Empty<StoredEntry>(), L.Format("Storage.HistoryReadFailed", ex.Message));
         }
     }
 
@@ -109,8 +118,8 @@ public sealed class ClipboardStorage
         var backupPath = TryBackupCorruptFile();
 
         var message = backupPath is null
-            ? "历史文件格式损坏，无法解析，本次从空历史开始。"
-            : $"历史文件格式损坏，已备份为 {Path.GetFileName(backupPath)}，本次从空历史开始。";
+            ? L.Get("Storage.HistoryCorrupt")
+            : L.Format("Storage.HistoryCorruptBackup", Path.GetFileName(backupPath));
 
         return new LoadResult(Array.Empty<StoredEntry>(), message);
     }

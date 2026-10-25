@@ -1,4 +1,5 @@
 using System.Windows.Threading;
+using ClipAssist.Localization;
 using ClipAssist.Models;
 
 namespace ClipAssist.Services;
@@ -21,6 +22,7 @@ public sealed class HistoryPersistence : IDisposable
 
     private readonly ClipboardStorage _storage;
     private readonly ClipboardHistory _history;
+    private readonly Func<Guid, ClipboardTag?>? _resolveTag;
     private readonly DispatcherTimer _timer;
     private readonly SemaphoreSlim _saveGate = new(1, 1);
 
@@ -30,10 +32,14 @@ public sealed class HistoryPersistence : IDisposable
     /// <summary>保存失败、加载异常等需要展示给用户的提示。</summary>
     public event EventHandler<string>? Notice;
 
-    public HistoryPersistence(ClipboardStorage storage, ClipboardHistory history)
+    public HistoryPersistence(
+        ClipboardStorage storage,
+        ClipboardHistory history,
+        Func<Guid, ClipboardTag?>? resolveTag = null)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _history = history ?? throw new ArgumentNullException(nameof(history));
+        _resolveTag = resolveTag;
 
         _history.Changed += OnHistoryChanged;
 
@@ -58,13 +64,7 @@ public sealed class HistoryPersistence : IDisposable
         {
             var entries = result.Entries
                 .Where(stored => !string.IsNullOrWhiteSpace(stored.Text))
-                .Select(stored => new ClipboardEntry
-                {
-                    Id = stored.Id == Guid.Empty ? Guid.NewGuid() : stored.Id,
-                    Text = stored.Text,
-                    CreatedAt = stored.CreatedAt,
-                    UpdatedAt = stored.UpdatedAt,
-                });
+                .Select(CreateEntry);
 
             // ReplaceAll 内部会过滤空白、保留重复文本，并截断到上限。
             _history.ReplaceAll(entries);
@@ -82,7 +82,7 @@ public sealed class HistoryPersistence : IDisposable
         }
         catch (Exception ex)
         {
-            Notice?.Invoke(this, $"保存历史失败：{ex.Message}");
+            Notice?.Invoke(this, L.Format("History.SaveFailed", ex.Message));
         }
     }
 
@@ -130,12 +130,12 @@ public sealed class HistoryPersistence : IDisposable
     {
         if (_disposed)
         {
-            return new HistorySaveResult(false, "历史保存服务已释放。");
+            return new HistorySaveResult(false, L.Get("History.Disposed"));
         }
 
         if (_paused)
         {
-            return new HistorySaveResult(false, "数据目录正在迁移，暂时无法保存历史。");
+            return new HistorySaveResult(false, L.Get("History.Paused"));
         }
 
         _timer.Stop();
@@ -153,8 +153,8 @@ public sealed class HistoryPersistence : IDisposable
             }
             catch (Exception ex)
             {
-                result = new HistorySaveResult(false, $"保存历史失败：{ex.Message}");
-                Notice?.Invoke(this, result.Error ?? "保存历史失败。");
+                result = new HistorySaveResult(false, L.Format("History.SaveFailed", ex.Message));
+                Notice?.Invoke(this, result.Error ?? L.Get("History.SaveFailedGeneric"));
             }
 
             afterSave?.Invoke(result.Success);
@@ -207,7 +207,7 @@ public sealed class HistoryPersistence : IDisposable
         }
         catch (Exception ex)
         {
-            Notice?.Invoke(this, $"保存历史失败：{ex.Message}");
+            Notice?.Invoke(this, L.Format("History.SaveFailed", ex.Message));
         }
         finally
         {
@@ -217,8 +217,42 @@ public sealed class HistoryPersistence : IDisposable
 
     private List<StoredEntry> TakeSnapshot()
         => _history.Entries
-            .Select(entry => new StoredEntry(entry.Id, entry.Text, entry.CreatedAt, entry.UpdatedAt))
+            .Select(entry => new StoredEntry(
+                entry.Id,
+                entry.Text,
+                entry.CreatedAt,
+                entry.UpdatedAt,
+                entry.IsPinned,
+                entry.IsFavorite,
+                entry.Tags.Select(tag => tag.Id).ToList()))
             .ToList();
+
+    private ClipboardEntry CreateEntry(StoredEntry stored)
+    {
+        var entry = new ClipboardEntry
+        {
+            Id = stored.Id == Guid.Empty ? Guid.NewGuid() : stored.Id,
+            Text = stored.Text,
+            CreatedAt = stored.CreatedAt,
+            UpdatedAt = stored.UpdatedAt,
+            IsPinned = stored.IsPinned,
+            IsFavorite = stored.IsFavorite,
+        };
+
+        if (stored.TagIds is not null && _resolveTag is not null)
+        {
+            foreach (var tagId in stored.TagIds.Distinct())
+            {
+                var tag = _resolveTag(tagId);
+                if (tag is not null && !entry.Tags.Contains(tag))
+                {
+                    entry.Tags.Add(tag);
+                }
+            }
+        }
+
+        return entry;
+    }
 
     public void Dispose()
     {

@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:ClipAssist.Controls"
+        xmlns:loc="clr-namespace:ClipAssist.Localization"
         Title="ClipAssist"
         Width="720" Height="520"
         MinWidth="520" MinHeight="380"
@@ -18,6 +19,7 @@
 
     <Grid Margin="20,18,20,16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -47,7 +49,7 @@
                            FontSize="17"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock Text="剪贴板历史助手"
+                <TextBlock Text="{loc:Loc Main.Subtitle}"
                            FontSize="11"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            Margin="0,2,0,0" />
@@ -57,15 +59,15 @@
                         Orientation="Horizontal"
                         VerticalAlignment="Center"
                         Margin="12,0,0,0">
-                <Button Content="浮窗"
+                <Button Content="{loc:Loc Main.FloatingButton}"
                         Click="OnFloatingModeClick"
                         Style="{StaticResource SecondaryButtonStyle}"
                         MinWidth="64"
                         Margin="0,0,8,0"
-                        ToolTip="浮窗模式（始终置顶）"
+                        ToolTip="{loc:Loc Main.FloatingTooltip}"
                         AutomationProperties.AutomationId="OpenFloatingMode"
-                        AutomationProperties.Name="浮窗模式" />
-                <Button Content="设置"
+                        AutomationProperties.Name="{loc:Loc Main.FloatingAutomation}" />
+                <Button Content="{loc:Loc Main.SettingsButton}"
                         Click="OnSettingsClick"
                         Style="{StaticResource SecondaryButtonStyle}"
                         MinWidth="64" />
@@ -104,10 +106,10 @@
                              Foreground="{DynamicResource TextPrimaryBrush}"
                              CaretBrush="{DynamicResource TextPrimaryBrush}"
                              AutomationProperties.AutomationId="SearchBox"
-                             AutomationProperties.Name="搜索历史记录" />
+                             AutomationProperties.Name="{loc:Loc Main.SearchAutomation}" />
 
                     <!-- 占位提示：SearchText 为空时显示，有输入就隐藏 -->
-                    <TextBlock Text="搜索历史记录…"
+                    <TextBlock Text="{loc:Loc Main.SearchPlaceholder}"
                                FontSize="13"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                VerticalAlignment="Center"
@@ -127,8 +129,87 @@
             </Grid>
         </Border>
 
+        <!-- ============ 标签栏 ============ -->
+        <Grid Grid.Row="2" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <ScrollViewer Grid.Column="0"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled"
+                          PanningMode="HorizontalOnly"
+                          CanContentScroll="False">
+                <ItemsControl ItemsSource="{Binding TagFilters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource TagChipButtonStyle}"
+                                    Click="OnTagFilterClick"
+                                    ContextMenuOpening="OnTagFilterContextMenuOpening"
+                                    ToolTip="{Binding Name}"
+                                    AutomationProperties.AutomationId="{Binding AutomationId}"
+                                    AutomationProperties.Name="{Binding Name}">
+                                <Button.ContextMenu>
+                                    <ContextMenu MinWidth="150"
+                                                 DataContext="{Binding PlacementTarget.DataContext,
+                                                                       RelativeSource={RelativeSource Self}}">
+                                        <MenuItem Header="{loc:Loc Tag.Delete}"
+                                                  Click="OnDeleteTagMenuClick"
+                                                  Foreground="{DynamicResource DangerBrush}"
+                                                  Visibility="{Binding IsCustom,
+                                                                       Converter={StaticResource BooleanToVisibility}}" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="6"
+                                             Height="6"
+                                             Margin="0,0,5,0"
+                                             VerticalAlignment="Center"
+                                             Fill="{Binding ColorBrush}"
+                                             Stroke="{Binding Foreground,
+                                                              RelativeSource={RelativeSource AncestorType=Button}}"
+                                             StrokeThickness="1"
+                                             Visibility="{Binding IsCustom,
+                                                                  Converter={StaticResource BooleanToVisibility}}" />
+                                    <TextBlock Text="{Binding IconGlyph}"
+                                               Margin="0,0,5,0"
+                                               VerticalAlignment="Center"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="13"
+                                               Foreground="{Binding Foreground,
+                                                                    RelativeSource={RelativeSource AncestorType=Button}}" />
+                                    <TextBlock Text="{Binding Name}"
+                                               VerticalAlignment="Center"
+                                               FontSize="12"
+                                               Foreground="{Binding Foreground,
+                                                                    RelativeSource={RelativeSource AncestorType=Button}}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <Button Grid.Column="1"
+                    Style="{StaticResource TagAddButtonStyle}"
+                    Click="OnAddTagClick"
+                    ToolTip="{loc:Loc Tag.AddTooltip}"
+                    AutomationProperties.AutomationId="CreateTagButton"
+                    AutomationProperties.Name="{loc:Loc Tag.AddAutomation}">
+                <TextBlock Text="&#xE710;"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="13" />
+            </Button>
+        </Grid>
+
         <!-- ============ 历史列表 ============ -->
-        <Border Grid.Row="2"
+        <Border Grid.Row="3"
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource DividerBrush}"
                 BorderThickness="1"
@@ -141,7 +222,41 @@
                          SelectionMode="{Binding ListSelectionMode}"
                          SelectionChanged="OnHistorySelectionChanged"
                          Style="{StaticResource HistoryListBoxStyle}"
+                         AllowDrop="True"
+                         ContextMenuOpening="OnHistoryListContextMenuOpening"
+                         DragOver="OnHistoryListDragOver"
+                         DragLeave="OnHistoryListDragLeave"
+                         Drop="OnHistoryListDrop"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <!-- 右键菜单只创建一次；打开时根据实际右键命中的记录刷新文案和 DataContext。 -->
+                    <ListBox.ContextMenu>
+                        <ContextMenu x:Name="HistoryContextMenu"
+                                     MinWidth="150"
+                                     Padding="4">
+                            <MenuItem x:Name="CopyMenuItem"
+                                      Header="{loc:Loc Main.Copy}"
+                                      Click="OnCopyMenuClick"
+                                      AutomationProperties.AutomationId="CopyHistoryMenu" />
+                            <Separator />
+                            <MenuItem x:Name="PinMenuItem"
+                                      Click="OnTogglePinnedMenuClick"
+                                      AutomationProperties.AutomationId="TogglePinnedMenu" />
+                            <MenuItem x:Name="FavoriteMenuItem"
+                                      Click="OnToggleFavoriteMenuClick"
+                                      AutomationProperties.AutomationId="ToggleFavoriteMenu" />
+                            <MenuItem x:Name="AddToTagsMenuItem"
+                                      Header="{loc:Loc Tag.AddToTags}"
+                                      Click="OnAddToTagsMenuClick"
+                                      AutomationProperties.AutomationId="AddToTagsMenu" />
+                            <Separator />
+                            <MenuItem x:Name="DeleteMenuItem"
+                                      Header="{loc:Loc Main.DeleteButton}"
+                                      Click="OnDeleteMenuClick"
+                                      Foreground="{DynamicResource DangerBrush}"
+                                      AutomationProperties.AutomationId="DeleteHistoryMenu" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+
                     <!-- 双击只加在列表项上：单击选中仍由 ListBox 自己处理；
                          ItemContainerStyle 里不重复挂其他双击处理器，保证一次手势只复制一次。 -->
                     <ListBox.ItemContainerStyle>
@@ -157,12 +272,109 @@
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
-                                <CheckBox Grid.Column="0"
+                                <!-- 自定义标签的彩色竖条位于最左侧；置顶红条紧随其后。
+                                     多个标签按标签栏顺序排列，悬浮时可看到标签名。 -->
+                                <StackPanel Grid.Column="0"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Center">
+                                    <ItemsControl ItemsSource="{Binding Tags}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Width="3"
+                                                        Height="18"
+                                                        Margin="0,0,2,0"
+                                                        CornerRadius="1.5"
+                                                        Background="{Binding ColorBrush}"
+                                                        ToolTip="{Binding Name}"
+                                                        AutomationProperties.Name="{Binding Name}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <StackPanel Width="3"
+                                                Margin="0,0,3,0"
+                                                VerticalAlignment="Center">
+                                        <Border Width="3"
+                                                Height="18"
+                                                CornerRadius="1.5"
+                                                Background="{DynamicResource PinnedMarkerBrush}"
+                                                Visibility="{Binding IsPinned,
+                                                                     Converter={StaticResource BooleanToVisibility}}"
+                                                AutomationProperties.AutomationId="PinnedMarker"
+                                                AutomationProperties.Name="{loc:Loc Main.PinnedMarker}" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- 六点拖动手柄：只在整条记录悬停时显示；透明度不影响命中区域，
+                                     因此不会因为显隐改变正文横向位置。 -->
+                                <Border Grid.Column="1"
+                                        Width="14"
+                                        Height="24"
+                                        Margin="0,0,3,0"
+                                        Background="Transparent"
+                                        Cursor="SizeAll"
+                                        ToolTip="{loc:Loc Main.DragTooltip}"
+                                        AutomationProperties.AutomationId="HistoryDragHandle"
+                                        AutomationProperties.Name="{loc:Loc Main.DragAutomation}"
+                                        PreviewMouseLeftButtonDown="OnHistoryDragHandleMouseLeftButtonDown"
+                                        PreviewMouseMove="OnHistoryDragHandleMouseMove"
+                                        PreviewMouseLeftButtonUp="OnHistoryDragHandleMouseLeftButtonUp">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Opacity" Value="0" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsMouseOver,
+                                                                               RelativeSource={RelativeSource AncestorType=ListBoxItem}}"
+                                                             Value="True">
+                                                    <Setter Property="Opacity" Value="1" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <UniformGrid Columns="2"
+                                                 Rows="3"
+                                                 Width="6"
+                                                 Height="11"
+                                                 HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center">
+                                        <Ellipse Width="2" Height="2" Fill="{DynamicResource TextSecondaryBrush}" />
+                                        <Ellipse Width="2" Height="2" Fill="{DynamicResource TextSecondaryBrush}" />
+                                        <Ellipse Width="2" Height="2" Fill="{DynamicResource TextSecondaryBrush}" />
+                                        <Ellipse Width="2" Height="2" Fill="{DynamicResource TextSecondaryBrush}" />
+                                        <Ellipse Width="2" Height="2" Fill="{DynamicResource TextSecondaryBrush}" />
+                                        <Ellipse Width="2" Height="2" Fill="{DynamicResource TextSecondaryBrush}" />
+                                    </UniformGrid>
+                                </Border>
+
+                                <!-- 固定 3px 宽的收藏状态区；没有收藏时留空，避免文字横向跳动。 -->
+                                <StackPanel Grid.Column="2"
+                                            Width="3"
+                                            Margin="0,0,7,0"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Center">
+                                    <Border Width="3"
+                                            Height="18"
+                                            CornerRadius="1.5"
+                                            Background="{DynamicResource FavoriteMarkerBrush}"
+                                            Visibility="{Binding IsFavorite,
+                                                                 Converter={StaticResource BooleanToVisibility}}"
+                                            AutomationProperties.AutomationId="FavoriteMarker"
+                                            AutomationProperties.Name="{loc:Loc Main.FavoriteMarker}" />
+                                </StackPanel>
+
+                                <CheckBox Grid.Column="3"
                                           Margin="0,0,8,0"
                                           VerticalAlignment="Center"
                                           IsTabStop="False"
@@ -184,7 +396,7 @@
                                     </CheckBox.Style>
                                 </CheckBox>
 
-                                <controls:HighlightTextBlock Grid.Column="1"
+                                <controls:HighlightTextBlock Grid.Column="4"
                                                             SourceText="{Binding Preview}"
                                                             SearchText="{Binding DataContext.SearchText,
                                                                                  RelativeSource={RelativeSource AncestorType=ListBox}}"
@@ -196,53 +408,27 @@
                                                             VerticalAlignment="Center"
                                                             ToolTip="{Binding Text}" />
 
-                                <TextBlock Grid.Column="2"
+                                <TextBlock Grid.Column="5"
                                            Text="{Binding TimeText}"
                                            FontSize="11"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                            Margin="12,0,2,0"
                                            VerticalAlignment="Center" />
-
-                                <Button Grid.Column="3"
-                                        Content="删除"
-                                        FontSize="11"
-                                        Width="42"
-                                        Height="24"
-                                        Padding="4,0"
-                                        Margin="6,0,0,0"
-                                        Command="{Binding DataContext.DeleteEntryCommand,
-                                                          RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                        CommandParameter="{Binding}"
-                                        ToolTip="删除这条记录"
-                                        AutomationProperties.AutomationId="DeleteHistoryEntry"
-                                        AutomationProperties.Name="删除这条记录">
-                                    <Button.Style>
-                                        <Style TargetType="Button"
-                                               BasedOn="{StaticResource DangerButtonStyle}">
-                                            <!-- 用 Opacity 而不是 Collapsed：按钮始终参与布局，
-                                                 显隐不会改变时间列位置或列表滚动范围。
-                                                 保留键盘焦点，Tab 到按钮时也显示。 -->
-                                            <Setter Property="Opacity" Value="0" />
-                                            <Setter Property="IsHitTestVisible" Value="False" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsMouseOver,
-                                                                               RelativeSource={RelativeSource AncestorType=ListBoxItem}}"
-                                                             Value="True">
-                                                    <Setter Property="Opacity" Value="1" />
-                                                    <Setter Property="IsHitTestVisible" Value="True" />
-                                                </DataTrigger>
-                                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                                    <Setter Property="Opacity" Value="1" />
-                                                    <Setter Property="IsHitTestVisible" Value="True" />
-                                                </Trigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+
+                <!-- 内部排序的轻量插入指示线；不参与布局，不重建列表。 -->
+                <Border x:Name="DropIndicator"
+                        Height="2"
+                        Margin="4,0"
+                        CornerRadius="1"
+                        VerticalAlignment="Top"
+                        Panel.ZIndex="20"
+                        Background="{DynamicResource AccentBrush}"
+                        Visibility="Collapsed"
+                        IsHitTestVisible="False" />
 
                 <!-- 空状态提示：列表没有内容时盖在中间 -->
                 <TextBlock Text="{Binding EmptyHintText}"
@@ -256,7 +442,7 @@
         </Border>
 
         <!-- ============ 多选操作栏（仅多选模式显示） ============ -->
-        <Border Grid.Row="3"
+        <Border Grid.Row="4"
                 Margin="0,10,0,0"
                 Padding="8,6"
                 Background="{DynamicResource SurfaceBrush}"
@@ -278,36 +464,36 @@
                            Margin="2,0,8,0" />
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <Button Content="全选当前"
+                    <Button Content="{loc:Loc Main.SelectAll}"
                             Click="OnSelectAllVisibleClick"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Padding="8,4"
                             MinWidth="70"
                             Margin="0,0,6,0"
-                            ToolTip="只选择当前搜索结果显示的记录"
+                            ToolTip="{loc:Loc Main.SelectAllTooltip}"
                             AutomationProperties.AutomationId="SelectAllVisible"
-                            AutomationProperties.Name="全选当前显示记录" />
-                    <Button Content="取消选择"
+                            AutomationProperties.Name="{loc:Loc Main.SelectAllAutomation}" />
+                    <Button Content="{loc:Loc Main.ClearSelection}"
                             Click="OnClearSelectionClick"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Padding="8,4"
                             MinWidth="70"
                             Margin="0,0,6,0"
                             AutomationProperties.AutomationId="ClearSelection"
-                            AutomationProperties.Name="取消全部选择" />
-                    <Button Content="删除选中"
+                            AutomationProperties.Name="{loc:Loc Main.ClearSelectionAutomation}" />
+                    <Button Content="{loc:Loc Main.DeleteSelected}"
                             Command="{Binding BatchDeleteCommand}"
                             Style="{StaticResource DangerButtonStyle}"
                             Padding="8,4"
                             MinWidth="76"
                             AutomationProperties.AutomationId="BatchDelete"
-                            AutomationProperties.Name="批量删除选中记录" />
+                            AutomationProperties.Name="{loc:Loc Main.DeleteSelectedAutomation}" />
                 </StackPanel>
             </Grid>
         </Border>
 
         <!-- ============ 底部操作栏 ============ -->
-        <Grid Grid.Row="4" Margin="2,12,2,0">
+        <Grid Grid.Row="5" Margin="2,12,2,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -326,14 +512,14 @@
                         Style="{StaticResource SecondaryButtonStyle}"
                         MinWidth="76"
                         Margin="0,0,8,0"
-                        ToolTip="进入或退出多选模式"
+                        ToolTip="{loc:Loc Main.ToggleSelectionTooltip}"
                         AutomationProperties.AutomationId="ToggleSelectionMode"
-                        AutomationProperties.Name="多选模式" />
-                <Button Content="复制"
+                        AutomationProperties.Name="{loc:Loc Main.ToggleSelectionAutomation}" />
+                <Button Content="{loc:Loc Main.Copy}"
                         Command="{Binding CopyCommand}"
                         Style="{StaticResource PrimaryButtonStyle}"
                         MinWidth="72" />
-                <Button Content="清空历史"
+                <Button Content="{loc:Loc Main.ClearHistory}"
                         Command="{Binding ClearCommand}"
                         Style="{StaticResource DangerButtonStyle}"
                         MinWidth="84"

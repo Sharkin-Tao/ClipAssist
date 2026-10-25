@@ -1,9 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ClipAssist.Models;
 using ClipAssist.ViewModels;
+using ClipAssist.Views;
+using ClipAssist.Localization;
 
 namespace ClipAssist;
 
@@ -28,6 +31,19 @@ public partial class MainWindow : Window
     private bool _selectSearchTextOnFocus = true;
     private bool _syncingSelection;
     private MainViewModel? _viewModel;
+
+    private const string HistoryDragDataFormat = "ClipAssist.HistoryEntry";
+
+    private Point _dragStartPoint;
+    private ClipboardEntry? _dragCandidate;
+    private Border? _dragHandle;
+    private ListBoxItem? _draggedItem;
+    private ClipboardEntry? _dropTarget;
+    private bool _dropAfter;
+    private bool _dropToEnd;
+    private bool _isInternalDrag;
+
+    private ClipboardEntry? _contextEntry;
 
     public MainWindow()
     {
@@ -84,6 +100,439 @@ public partial class MainWindow : Window
             // 一次双击只走一个入口；标记已处理，避免同一次手势再触发其他双击逻辑。
             viewModel.CopyEntry(entry);
             e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// 只有左侧六点手柄会启动内部排序；正文点击/双击仍交给原有逻辑。
+    /// 搜索过滤或多选模式下不允许排序，直接给出状态提示。
+    /// </summary>
+    private void OnHistoryDragHandleMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left ||
+            sender is not Border { DataContext: ClipboardEntry entry } handle)
+        {
+            return;
+        }
+
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        if (!viewModel.CanReorder)
+        {
+            viewModel.ShowNotice(viewModel.IsSearchActive
+                ? L.Get("Main.ReorderBlockedSearch")
+                : L.Get("Main.ReorderBlockedMulti"));
+            e.Handled = true;
+            return;
+        }
+
+        _dragStartPoint = e.GetPosition(HistoryList);
+        _dragCandidate = entry;
+        _dragHandle = handle;
+        _draggedItem = HistoryList.ItemContainerGenerator.ContainerFromItem(entry) as ListBoxItem;
+        handle.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnHistoryDragHandleMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragCandidate is null || _dragHandle is null || _isInternalDrag ||
+            e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(HistoryList);
+        var movedEnough =
+            Math.Abs(position.X - _dragStartPoint.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+            Math.Abs(position.Y - _dragStartPoint.Y) >= SystemParameters.MinimumVerticalDragDistance;
+
+        if (!movedEnough)
+        {
+            return;
+        }
+
+        var entry = _dragCandidate;
+        var handle = _dragHandle;
+        var draggedItem = _draggedItem;
+
+        // DoDragDrop 会进入自己的消息循环；先释放鼠标捕获，避免拖动结束后状态残留。
+        handle.ReleaseMouseCapture();
+        _dragCandidate = null;
+        _dragHandle = null;
+        _isInternalDrag = true;
+
+        if (draggedItem is not null)
+        {
+            draggedItem.Opacity = 0.55;
+        }
+
+        var data = new DataObject(HistoryDragDataFormat, entry);
+
+        try
+        {
+            DragDrop.DoDragDrop(handle, data, DragDropEffects.Move);
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (DataContext is MainViewModel viewModel)
+            {
+                viewModel.ShowNotice(L.Format("Main.DragFailed", ex.Message));
+            }
+        }
+        finally
+        {
+            ResetDragState();
+        }
+
+        e.Handled = true;
+    }
+
+    private void OnHistoryDragHandleMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_isInternalDrag)
+        {
+            return;
+        }
+
+        if (_dragHandle is not null && _dragHandle.IsMouseCaptured)
+        {
+            _dragHandle.ReleaseMouseCapture();
+        }
+
+        _dragCandidate = null;
+        _dragHandle = null;
+        _draggedItem = null;
+        e.Handled = true;
+    }
+
+    private void OnHistoryListDragOver(object sender, DragEventArgs e)
+    {
+        if (!_isInternalDrag || !e.Data.GetDataPresent(HistoryDragDataFormat))
+        {
+            return;
+        }
+
+        if (e.Data.GetData(HistoryDragDataFormat) is not ClipboardEntry source)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        var container = FindHistoryContainer(e.OriginalSource as DependencyObject);
+        if (container?.DataContext is ClipboardEntry target)
+        {
+            if (ReferenceEquals(source, target) || source.IsPinned != target.IsPinned)
+            {
+                // 同一记录或跨置顶/普通区分界线时不允许放置。
+                _dropTarget = null;
+                HideDropIndicator();
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
+
+            _dropTarget = target;
+            _dropAfter = e.GetPosition(container).Y > container.ActualHeight / 2;
+            _dropToEnd = false;
+            ShowDropIndicator(container);
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+            return;
+        }
+
+        // 列表末尾的空白区域：只允许移到所属区域的开头/末尾。
+        _dropTarget = null;
+        _dropToEnd = e.GetPosition(HistoryList).Y >= HistoryList.ActualHeight / 2;
+        ShowBoundaryDropIndicator();
+        e.Effects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private void OnHistoryListDragLeave(object sender, DragEventArgs e)
+    {
+        if (!_isInternalDrag)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(HistoryList);
+        if (position.X < 0 || position.Y < 0 ||
+            position.X > HistoryList.ActualWidth || position.Y > HistoryList.ActualHeight)
+        {
+            HideDropIndicator();
+        }
+    }
+
+    private void OnHistoryListDrop(object sender, DragEventArgs e)
+    {
+        if (!_isInternalDrag || !e.Data.GetDataPresent(HistoryDragDataFormat))
+        {
+            return;
+        }
+
+        var moved = false;
+
+        if (DataContext is MainViewModel viewModel &&
+            e.Data.GetData(HistoryDragDataFormat) is ClipboardEntry source)
+        {
+            moved = _dropTarget is null
+                ? viewModel.MoveEntryToBoundary(source, _dropToEnd)
+                : viewModel.MoveEntry(source, _dropTarget, _dropAfter);
+        }
+
+        e.Effects = moved ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+        ResetDragState();
+    }
+
+    private void ResetDragState()
+    {
+        if (_draggedItem is not null)
+        {
+            _draggedItem.Opacity = 1;
+        }
+
+        if (_dragHandle is not null && _dragHandle.IsMouseCaptured)
+        {
+            _dragHandle.ReleaseMouseCapture();
+        }
+
+        _dragCandidate = null;
+        _dragHandle = null;
+        _draggedItem = null;
+        _dropTarget = null;
+        _dropAfter = false;
+        _dropToEnd = false;
+        _isInternalDrag = false;
+        HideDropIndicator();
+    }
+
+    private void ShowDropIndicator(ListBoxItem container)
+    {
+        if (DropIndicator.Parent is not UIElement parent)
+        {
+            return;
+        }
+
+        var y = container.TranslatePoint(
+            new Point(0, _dropAfter ? container.ActualHeight : 0),
+            parent).Y;
+
+        DropIndicator.Margin = new Thickness(4, Math.Max(0, y - 1), 4, 0);
+        DropIndicator.Visibility = Visibility.Visible;
+    }
+
+    private void ShowBoundaryDropIndicator()
+    {
+        if (DropIndicator.Parent is not UIElement parent)
+        {
+            return;
+        }
+
+        var y = HistoryList.TranslatePoint(
+            new Point(0, _dropToEnd ? HistoryList.ActualHeight : 0),
+            parent).Y;
+
+        DropIndicator.Margin = new Thickness(4, Math.Max(0, y - 1), 4, 0);
+        DropIndicator.Visibility = Visibility.Visible;
+    }
+
+    private void HideDropIndicator()
+    {
+        DropIndicator.Visibility = Visibility.Collapsed;
+    }
+
+    private ListBoxItem? FindHistoryContainer(DependencyObject? source)
+    {
+        if (source is null)
+        {
+            return null;
+        }
+
+        if (ItemsControl.ContainerFromElement(HistoryList, source) is ListBoxItem container &&
+            container.DataContext is ClipboardEntry)
+        {
+            return container;
+        }
+
+        // 文本内容的 OriginalSource 可能是 Run 等 ContentElement，此时退回逻辑树向上找。
+        var current = source;
+        while (current is not null && !ReferenceEquals(current, HistoryList))
+        {
+            if (current is ListBoxItem { DataContext: ClipboardEntry })
+            {
+                return (ListBoxItem)current;
+            }
+
+            current = current is Visual
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
+    private ClipboardEntry? FindHistoryEntry(DependencyObject? source)
+        => FindHistoryContainer(source)?.DataContext as ClipboardEntry;
+
+    /// <summary>
+    /// 右键菜单只针对鼠标实际命中的记录；菜单文案根据该记录当前状态动态切换。
+    /// 不使用 SelectedItem，避免右键与选中项不同步时操作到别的记录。
+    /// </summary>
+    private void OnHistoryListContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        _contextEntry = FindHistoryEntry(e.OriginalSource as DependencyObject);
+
+        if (_contextEntry is null)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        PinMenuItem.Header = _contextEntry.IsPinned ? L.Get("Main.Unpin") : L.Get("Main.Pin");
+        FavoriteMenuItem.Header = _contextEntry.IsFavorite ? L.Get("Main.Unfavorite") : L.Get("Main.Favorite");
+        HistoryContextMenu.DataContext = _contextEntry;
+    }
+
+    private void OnTogglePinnedMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.TogglePinned(_contextEntry);
+        }
+    }
+
+    private void OnToggleFavoriteMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.ToggleFavorite(_contextEntry);
+        }
+    }
+
+    private void OnCopyMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel && _contextEntry is not null)
+        {
+            viewModel.CopyEntry(_contextEntry);
+        }
+    }
+
+    private void OnDeleteMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel && _contextEntry is not null)
+        {
+            viewModel.DeleteEntryCommand.Execute(_contextEntry);
+        }
+    }
+
+    private void OnTagFilterClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TagFilterItem item }
+            && DataContext is MainViewModel viewModel)
+        {
+            viewModel.SelectTagFilter(item);
+        }
+    }
+
+    private void OnAddTagClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var dialog = new TagEditWindow(
+            viewModel.AvailableTags.Select(tag => tag.Name),
+            viewModel.CreateTag)
+        {
+            Owner = this
+        };
+
+        if (dialog.ShowDialog() != true || dialog.CreatedTag is null)
+        {
+            return;
+        }
+
+        var filter = viewModel.TagFilters.FirstOrDefault(item => item.Tag == dialog.CreatedTag);
+        if (filter is not null)
+        {
+            viewModel.SelectTagFilter(filter);
+        }
+    }
+
+    private void OnTagFilterContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: TagFilterItem item } || !item.IsCustom)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnDeleteTagMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: TagFilterItem item }
+            || item.Tag is null
+            || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        if (!ConfirmDialog.Show(
+                this,
+                L.Get("Tag.DeleteTitle"),
+                L.Format("Tag.DeleteMessage", item.Name),
+                L.Get("Tag.DeleteConfirm")))
+        {
+            return;
+        }
+
+        var error = viewModel.DeleteTag(item.Tag);
+        if (error is not null)
+        {
+            MessageBox.Show(
+                this,
+                error,
+                L.Get("Tag.DeleteFailedTitle"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private void OnAddToTagsMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel || _contextEntry is null)
+        {
+            return;
+        }
+
+        if (viewModel.AvailableTags.Count == 0)
+        {
+            MessageBox.Show(
+                this,
+                L.Get("Tag.AddToTagsEmpty"),
+                L.Get("Tag.AddToTagsTitle"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new EntryTagsWindow(
+            _contextEntry,
+            viewModel.AvailableTags.ToList(),
+            _contextEntry.Tags.ToList())
+        {
+            Owner = this
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            viewModel.SetEntryTags(_contextEntry, dialog.SelectedTags);
         }
     }
 

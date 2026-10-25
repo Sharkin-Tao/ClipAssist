@@ -17,6 +17,7 @@ public static class AppPaths
     public const string DataDirectoryEnvironmentVariable = "CLIPASSIST_DATA_DIR";
     public const string AppFolderName = "ClipAssist";
     public const string HistoryFileName = "history.json";
+    public const string TagFileName = "tags.json";
     public const string SettingsFileName = "settings.json";
     public const string DataLocationFileName = "data-location.json";
 

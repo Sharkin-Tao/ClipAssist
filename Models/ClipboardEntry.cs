@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
@@ -11,6 +12,13 @@ namespace ClipAssist.Models;
 public sealed class ClipboardEntry : INotifyPropertyChanged
 {
     private DateTime _updatedAt = DateTime.Now;
+    private bool _isPinned;
+    private bool _isFavorite;
+
+    public ClipboardEntry()
+    {
+        Tags.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTags));
+    }
 
     /// <summary>唯一标识。M3 持久化后用它来识别同一条记录。</summary>
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -50,6 +58,48 @@ public sealed class ClipboardEntry : INotifyPropertyChanged
 
     /// <summary>列表右侧的时间文本（最近一次复制时间）。</summary>
     public string TimeText => UpdatedAt.ToString("MM-dd HH:mm");
+
+    /// <summary>
+    /// 置顶状态。置顶记录始终排在普通记录之前，且只能通过右键菜单修改；
+    /// 拖动排序不会改变这个值。
+    /// </summary>
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned == value)
+            {
+                return;
+            }
+
+            _isPinned = value;
+            OnPropertyChanged(nameof(IsPinned));
+        }
+    }
+
+    /// <summary>
+    /// 收藏状态。与置顶完全独立，不会因为置顶或拖动而改变。
+    /// </summary>
+    public bool IsFavorite
+    {
+        get => _isFavorite;
+        set
+        {
+            if (_isFavorite == value)
+            {
+                return;
+            }
+
+            _isFavorite = value;
+            OnPropertyChanged(nameof(IsFavorite));
+        }
+    }
+
+    /// <summary>这条记录关联的自定义标签。顺序与标签栏的创建顺序一致。</summary>
+    public ObservableCollection<ClipboardTag> Tags { get; } = [];
+
+    public bool HasTags => Tags.Count > 0;
 
     /// <summary>UI 自动化/读屏软件读取列表项时使用的内容。</summary>
     public override string ToString() => Preview;
