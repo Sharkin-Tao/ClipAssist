@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using ClipAssist.Models;
+using ClipAssist.Services;
 
 namespace ClipAssist;
 
@@ -43,6 +44,13 @@ public partial class FloatingWindow : Window
     {
         if (!IsVisible)
         {
+            // 首次显示前先按当前鼠标位置定位；拿不到鼠标/显示器信息时退回居中。
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            if (!WindowPlacementService.TryPositionNearCursor(this))
+            {
+                WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+
             Show();
         }
 
@@ -50,6 +58,21 @@ public partial class FloatingWindow : Window
         {
             WindowState = WindowState.Normal;
         }
+
+        // 每次唤出都重新读取鼠标位置；已显示的窗口复用同一实例，只更新位置。
+        WindowPlacementService.TryPositionNearCursor(this);
+
+        // 跨不同 DPI 的显示器时，WPF 可能在 WM_DPICHANGED 后按建议矩形调整一次；
+        // 等这一轮布局完成后再定位一次，确保最终位置仍以鼠标为准。
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Loaded,
+            new Action(() =>
+            {
+                if (IsVisible)
+                {
+                    WindowPlacementService.TryPositionNearCursor(this);
+                }
+            }));
 
         // 临时取消置顶再激活，随后恢复置顶；用于把已有浮窗可靠地切到前台。
         Topmost = false;

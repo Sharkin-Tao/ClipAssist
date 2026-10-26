@@ -354,9 +354,8 @@ public partial class App : Application
         };
 
         _floatingWindow = floating;
-        floating.Show();
-        _themeService?.ApplyWindowChrome(floating);
         floating.ShowAndFocus();
+        _themeService?.ApplyWindowChrome(floating);
     }
 
     /// <summary>打开设置窗口。设置窗口只负责录入，注册/保存由 HotkeyManager 完成。</summary>
