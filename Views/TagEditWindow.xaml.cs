@@ -9,11 +9,20 @@ public partial class TagEditWindow : Window
 {
     private readonly HashSet<string> _existingNames;
     private readonly Func<string, string, string, TagCreationResult>? _createTag;
+    private readonly ClipboardTag? _editingTag;
     private bool _createFailed;
 
     public TagEditWindow(
         IEnumerable<string> existingNames,
         Func<string, string, string, TagCreationResult>? createTag = null)
+        : this(existingNames, createTag, null)
+    {
+    }
+
+    public TagEditWindow(
+        IEnumerable<string> existingNames,
+        Func<string, string, string, TagCreationResult>? createTag,
+        ClipboardTag? editingTag)
     {
         InitializeComponent();
 
@@ -31,19 +40,53 @@ public partial class TagEditWindow : Window
             existingNames.Where(name => !string.IsNullOrWhiteSpace(name)),
             StringComparer.OrdinalIgnoreCase);
         _createTag = createTag;
+        _editingTag = editingTag;
 
         IconList.ItemsSource = TagIcons.All;
-        ColorList.ItemsSource = TagPalette.All;
-        IconList.SelectedIndex = 0;
-        ColorList.SelectedIndex = 0;
+
+        var colors = TagPalette.All.ToList();
+        if (editingTag is not null &&
+            !colors.Any(option =>
+                string.Equals(option.Hex, editingTag.ColorHex, StringComparison.OrdinalIgnoreCase)))
+        {
+            // 旧版本保存的自定义颜色不在新色板中时，保留为“当前颜色”，
+            // 用户不主动改色就继续使用原值。
+            colors.Insert(0, new TagColorOption(
+                "custom",
+                L.Get("Tag.CurrentColor"),
+                editingTag.ColorHex));
+        }
+
+        ColorList.ItemsSource = colors;
+        IconList.SelectedItem = TagIcons.All.FirstOrDefault(option =>
+            string.Equals(option.Key, editingTag?.IconKey ?? TagIcons.DefaultKey,
+                StringComparison.OrdinalIgnoreCase))
+            ?? TagIcons.All[0];
+        ColorList.SelectedItem = colors.FirstOrDefault(option =>
+            string.Equals(option.Hex, editingTag?.ColorHex ?? TagPalette.DefaultHex,
+                StringComparison.OrdinalIgnoreCase))
+            ?? colors[0];
+
+        if (editingTag is not null)
+        {
+            NameBox.Text = editingTag.Name;
+        }
+
+        UpdateModeText();
+        UpdateState();
 
         Loaded += (_, _) =>
         {
             NameBox.Focus();
-            NameBox.SelectAll();
+            if (editingTag is null)
+            {
+                NameBox.SelectAll();
+            }
+            else
+            {
+                NameBox.CaretIndex = NameBox.Text.Length;
+            }
         };
-
-        UpdateState();
 
         LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
         Closed += (_, _) =>
@@ -52,14 +95,24 @@ public partial class TagEditWindow : Window
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
+        UpdateModeText();
         if (_createFailed)
         {
-            ErrorText.Text = L.Get("Tag.CreateFailed");
+            ErrorText.Text = L.Get(_editingTag is null ? "Tag.CreateFailed" : "Tag.EditSaveFailed");
         }
         else
         {
             UpdateState();
         }
+    }
+
+    private void UpdateModeText()
+    {
+        var editing = _editingTag is not null;
+        Title = L.Get(editing ? "Tag.EditTitle" : "Tag.CreateTitle");
+        HeaderText.Text = Title;
+        SubtitleText.Text = L.Get(editing ? "Tag.EditSubtitle" : "Tag.CreateSubtitle");
+        CreateButton.Content = L.Get(editing ? "Tag.Save" : "Tag.Create");
     }
 
     public string TagName => NameBox.Text.Trim();
@@ -70,7 +123,9 @@ public partial class TagEditWindow : Window
     public string SelectedColorHex =>
         (ColorList.SelectedItem as TagColorOption)?.Hex ?? TagPalette.DefaultHex;
 
-    public ClipboardTag? CreatedTag { get; private set; }
+    public ClipboardTag? SavedTag { get; private set; }
+
+    public ClipboardTag? CreatedTag => SavedTag;
 
     private void OnNameChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
@@ -110,12 +165,13 @@ public partial class TagEditWindow : Window
         {
             // 保存失败时保持窗口打开，保留用户已经填写的名称、图标和颜色。
             _createFailed = true;
-            ErrorText.Text = result.Error ?? L.Get("Tag.CreateFailed");
+            ErrorText.Text = result.Error
+                ?? L.Get(_editingTag is null ? "Tag.CreateFailed" : "Tag.EditSaveFailed");
             ErrorText.Visibility = Visibility.Visible;
             return;
         }
 
-        CreatedTag = result.Tag;
+        SavedTag = result.Tag;
         _createFailed = false;
         DialogResult = true;
     }

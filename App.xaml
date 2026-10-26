@@ -1,6 +1,7 @@
 <Application x:Class="ClipAssist.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <ResourceDictionary>
@@ -13,6 +14,10 @@
 
             <!-- bool -> Visibility 的转换器，WPF 自带，用于“列表为空”提示 -->
             <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+
+            <!-- 主窗口与设置窗口共享的首次打开默认尺寸，避免两处固定数值失配。 -->
+            <sys:Double x:Key="MainWindowDefaultWidth">720</sys:Double>
+            <sys:Double x:Key="MainWindowDefaultHeight">520</sys:Double>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

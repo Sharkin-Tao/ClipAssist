@@ -104,6 +104,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// 多选框位于卡片最右侧，双击它只应切换选中状态，不能被列表项当成“双击复制”。
+    /// </summary>
+    private void OnSelectionCheckBoxDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    /// <summary>
     /// 只有左侧六点手柄会启动内部排序；正文点击/双击仍交给原有逻辑。
     /// 搜索过滤或多选模式下不允许排序，直接给出状态提示。
     /// </summary>
@@ -472,6 +480,28 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
         }
+    }
+
+    private void OnEditTagMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { DataContext: TagFilterItem item }
+            || item.Tag is not ClipboardTag tag
+            || DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var dialog = new TagEditWindow(
+            viewModel.AvailableTags
+                .Where(candidate => candidate.Id != tag.Id)
+                .Select(candidate => candidate.Name),
+            (name, iconKey, colorHex) => viewModel.UpdateTag(tag, name, iconKey, colorHex),
+            tag)
+        {
+            Owner = this
+        };
+
+        dialog.ShowDialog();
     }
 
     private void OnDeleteTagMenuClick(object sender, RoutedEventArgs e)

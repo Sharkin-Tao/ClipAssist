@@ -158,6 +158,71 @@ public sealed class ClipboardHistory
     }
 
     /// <summary>
+    /// 批量取消置顶。只处理当前仍在历史中的置顶记录，状态修改后统一移动
+    /// 到普通区顶部并只触发一次 Changed，避免逐条刷新列表。
+    /// </summary>
+    public int ClearPinned(IEnumerable<ClipboardEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        var targetSet = entries
+            .Where(entry => entry.IsPinned && _entries.Contains(entry))
+            .ToHashSet();
+
+        if (targetSet.Count == 0)
+        {
+            return 0;
+        }
+
+        var moved = _entries.Where(targetSet.Contains).ToList();
+        foreach (var entry in moved)
+        {
+            entry.IsPinned = false;
+        }
+
+        foreach (var entry in moved)
+        {
+            _entries.Remove(entry);
+        }
+
+        var insertAt = PinnedCount;
+        foreach (var entry in moved)
+        {
+            _entries.Insert(insertAt++, entry);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return moved.Count;
+    }
+
+    /// <summary>
+    /// 批量取消收藏。收藏状态不参与排序，因此只修改状态并触发一次 Changed。
+    /// </summary>
+    public int ClearFavorites(IEnumerable<ClipboardEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        var count = 0;
+        foreach (var entry in entries.Distinct())
+        {
+            if (!_entries.Contains(entry) || !entry.IsFavorite)
+            {
+                continue;
+            }
+
+            entry.IsFavorite = false;
+            count++;
+        }
+
+        if (count > 0)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        return count;
+    }
+
+    /// <summary>
     /// 把记录移动到目标插入位置（0 表示放到区域最前，Count 表示放到最后）。
     /// 位置会被限制在记录所属的置顶/普通区域内，因此拖动不会改变置顶状态。
     /// </summary>

@@ -47,34 +47,63 @@
                 BorderBrush="{DynamicResource DividerBrush}"
                 BorderThickness="1">
             <ScrollViewer Height="210" VerticalScrollBarVisibility="Auto">
-                <ItemsControl x:Name="TagsList">
-                    <ItemsControl.ItemTemplate>
+                <ListBox x:Name="TagsList"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         SelectionMode="Single">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Margin" Value="0,0,0,2" />
+                            <Setter Property="Padding" Value="7,5" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Row"
+                                                CornerRadius="4"
+                                                Background="Transparent">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Row"
+                                                        Property="Background"
+                                                        Value="{DynamicResource ItemHoverBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Row"
+                                                        Property="Background"
+                                                        Value="{DynamicResource ItemSelectedBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <CheckBox Margin="0,0,0,4"
-                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                      Style="{StaticResource ThemeCheckBoxStyle}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Ellipse Width="8"
-                                             Height="8"
-                                             Margin="0,0,7,0"
-                                             VerticalAlignment="Center"
-                                             Fill="{Binding ColorBrush}"
-                                             Stroke="{DynamicResource DividerBrush}"
-                                             StrokeThickness="1" />
-                                    <TextBlock Text="{Binding IconGlyph}"
-                                               Margin="0,0,6,0"
-                                               VerticalAlignment="Center"
-                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               FontSize="14"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="{Binding Name}"
-                                               VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                </StackPanel>
-                            </CheckBox>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="8"
+                                         Height="8"
+                                         Margin="0,0,7,0"
+                                         VerticalAlignment="Center"
+                                         Fill="{Binding ColorBrush}"
+                                         Stroke="{DynamicResource DividerBrush}"
+                                         StrokeThickness="1" />
+                                <TextBlock Text="{Binding IconGlyph}"
+                                           Margin="0,0,6,0"
+                                           VerticalAlignment="Center"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{Binding Name}"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </StackPanel>
                         </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </ScrollViewer>
         </Border>
 

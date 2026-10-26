@@ -34,6 +34,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _isListEmpty;
     private bool _isSelectionMode;
     private bool _deleteInProgress;
+    private bool _bulkUpdateInProgress;
 
     public MainViewModel(
         ClipboardHistory history,
@@ -64,7 +65,7 @@ public sealed class MainViewModel : ObservableObject
         CopyCommand = new RelayCommand(CopySelected, () => SelectedItem is not null);
         ClearCommand = new RelayCommand(
             ClearAll,
-            () => !_deleteInProgress && _history.Entries.Count > 0);
+            () => !_deleteInProgress && !_bulkUpdateInProgress && _history.Entries.Count > 0);
         DeleteEntryCommand = new RelayCommand(
             parameter =>
             {
@@ -73,10 +74,20 @@ public sealed class MainViewModel : ObservableObject
                     _ = DeleteEntryAsync(entry);
                 }
             },
-            parameter => parameter is ClipboardEntry && !_deleteInProgress);
+            parameter => parameter is ClipboardEntry && !_deleteInProgress && !_bulkUpdateInProgress);
         BatchDeleteCommand = new RelayCommand(
             () => _ = DeleteSelectedAsync(),
-            () => !_deleteInProgress && IsSelectionMode && SelectedCount > 0);
+            () => !_deleteInProgress && !_bulkUpdateInProgress && IsSelectionMode && SelectedCount > 0);
+        BatchUnpinCommand = new RelayCommand(
+            () => _ = UnpinSelectedAsync(),
+            () => CanBulkUpdate() && _selectedEntries.Any(entry => entry.IsPinned));
+        BatchUnfavoriteCommand = new RelayCommand(
+            () => _ = UnfavoriteSelectedAsync(),
+            () => CanBulkUpdate() && _selectedEntries.Any(entry => entry.IsFavorite));
+        BatchClearTagsCommand = new RelayCommand(
+            () => _ = ClearSelectedTagsAsync(),
+            () => CanBulkUpdate() && _tagService is not null &&
+                  _selectedEntries.Any(entry => entry.Tags.Count > 0));
 
         RefreshView();
 
@@ -226,6 +237,30 @@ public sealed class MainViewModel : ObservableObject
         return result;
     }
 
+    public TagCreationResult UpdateTag(
+        ClipboardTag tag,
+        string? name,
+        string? iconKey,
+        string? colorHex)
+    {
+        if (_tagService is null)
+        {
+            return new TagCreationResult(null, L.Get("Tag.ServiceMissing"));
+        }
+
+        var result = _tagService.Update(tag, name, iconKey, colorHex);
+        if (result.Tag is null)
+        {
+            return result;
+        }
+
+        // 标签栏的名称/图标/颜色不是实时绑定，重建并保留当前选中项。
+        RebuildTagFilters();
+        RefreshView();
+        StatusText = L.Format("Tag.UpdateSuccess", result.Tag.Name);
+        return result;
+    }
+
     public string? DeleteTag(ClipboardTag tag)
     {
         if (_tagService is null)
@@ -336,6 +371,15 @@ public sealed class MainViewModel : ObservableObject
     public ICommand DeleteEntryCommand { get; }
 
     public ICommand BatchDeleteCommand { get; }
+
+    public ICommand BatchUnpinCommand { get; }
+
+    public ICommand BatchUnfavoriteCommand { get; }
+
+    public ICommand BatchClearTagsCommand { get; }
+
+    private bool CanBulkUpdate() =>
+        !_deleteInProgress && !_bulkUpdateInProgress && IsSelectionMode && SelectedCount > 0;
 
     /// <summary>列表过滤谓词：搜索与当前标签必须同时满足。</summary>
     private bool MatchesFilter(object item) =>
@@ -499,6 +543,185 @@ public sealed class MainViewModel : ObservableObject
                 _history.MaxEntries);
     }
 
+    public async Task UnpinSelectedAsync()
+    {
+        if (!CanBulkUpdate())
+        {
+            return;
+        }
+
+        var targets = _selectedEntries.Where(entry => entry.IsPinned).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var beforeOrder = _history.Entries.ToList();
+        var beforeState = targets.ToDictionary(entry => entry, entry => entry.IsPinned);
+        var count = _history.ClearPinned(targets);
+        if (count == 0)
+        {
+            return;
+        }
+
+        await CommitBulkAsync(
+            count,
+            () =>
+            {
+                foreach (var pair in beforeState)
+                {
+                    pair.Key.IsPinned = pair.Value;
+                }
+
+                _history.ReplaceAll(beforeOrder);
+            },
+            "Main.UnpinnedMany");
+    }
+
+    public async Task UnfavoriteSelectedAsync()
+    {
+        if (!CanBulkUpdate())
+        {
+            return;
+        }
+
+        var targets = _selectedEntries.Where(entry => entry.IsFavorite).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var beforeOrder = _history.Entries.ToList();
+        var beforeState = targets.ToDictionary(entry => entry, entry => entry.IsFavorite);
+        var count = _history.ClearFavorites(targets);
+        if (count == 0)
+        {
+            return;
+        }
+
+        await CommitBulkAsync(
+            count,
+            () =>
+            {
+                foreach (var pair in beforeState)
+                {
+                    pair.Key.IsFavorite = pair.Value;
+                }
+
+                _history.ReplaceAll(beforeOrder);
+            },
+            "Main.UnfavoritedMany");
+    }
+
+    public async Task ClearSelectedTagsAsync()
+    {
+        if (!CanBulkUpdate() || _tagService is null)
+        {
+            return;
+        }
+
+        var targets = _selectedEntries.Where(entry => entry.Tags.Count > 0).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var beforeState = targets.ToDictionary(
+            entry => entry,
+            entry => entry.Tags.ToList());
+        var count = _tagService.ClearEntryTags(targets);
+        if (count == 0)
+        {
+            return;
+        }
+
+        await CommitBulkAsync(
+            count,
+            () =>
+            {
+                foreach (var pair in beforeState)
+                {
+                    pair.Key.Tags.Clear();
+                    foreach (var tag in pair.Value)
+                    {
+                        pair.Key.Tags.Add(tag);
+                    }
+                }
+
+                _history.NotifyTagsChanged();
+            },
+            "Main.UntaggedMany");
+    }
+
+    private async Task CommitBulkAsync(int count, Action rollback, string successKey)
+    {
+        _bulkUpdateInProgress = true;
+        CommandManager.InvalidateRequerySuggested();
+
+        var reverted = false;
+        var committed = false;
+
+        void RevertOnce()
+        {
+            if (reverted)
+            {
+                return;
+            }
+
+            reverted = true;
+            rollback();
+        }
+
+        try
+        {
+            var saveResult = await _saveHistory(success =>
+            {
+                if (!success)
+                {
+                    RevertOnce();
+                }
+            });
+
+            if (!saveResult.Success)
+            {
+                RevertOnce();
+                StatusText = saveResult.Error ?? L.Get("Main.BulkSaveFailed");
+                return;
+            }
+
+            committed = true;
+            RefreshView();
+            StatusText = L.Format(successKey, count);
+            ClearSelectionIfFilteredOut();
+        }
+        catch (Exception ex)
+        {
+            RevertOnce();
+            StatusText = committed
+                ? L.Format("Main.BulkUiFailed", ex.Message)
+                : L.Format("Main.BulkUpdateFailed", ex.Message);
+        }
+        finally
+        {
+            _bulkUpdateInProgress = false;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private void ClearSelectionIfFilteredOut()
+    {
+        if (_selectedEntries.Count == 0)
+        {
+            return;
+        }
+
+        var visible = VisibleEntries.ToHashSet();
+        if (_selectedEntries.Any(entry => !visible.Contains(entry)))
+        {
+            ClearSelection();
+        }
+    }
+
     public async Task DeleteEntryAsync(ClipboardEntry? entry)
     {
         if (entry is null)
@@ -525,7 +748,7 @@ public sealed class MainViewModel : ObservableObject
         bool batch,
         bool clearAll = false)
     {
-        if (_deleteInProgress || targets.Count == 0)
+        if (_deleteInProgress || _bulkUpdateInProgress || targets.Count == 0)
         {
             return;
         }

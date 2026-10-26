@@ -28,18 +28,28 @@ public partial class EntryTagsWindow : Window
             }
         };
 
-        var selectedIds = selected.Select(tag => tag.Id).ToHashSet();
-        _items = new ObservableCollection<TagSelectionItem>(
-            tags.Select(tag => new TagSelectionItem(tag, selectedIds.Contains(tag.Id))));
+        var current = selected.FirstOrDefault();
+        _items = new ObservableCollection<TagSelectionItem>
+        {
+            // 第一条是“不关联标签”，保证用户随时可以取消当前关联。
+            new(null),
+        };
+
+        foreach (var tag in tags)
+        {
+            _items.Add(new TagSelectionItem(tag));
+        }
 
         PreviewText.Text = entry.Preview;
         TagsList.ItemsSource = _items;
+        TagsList.SelectedItem = current is null
+            ? _items[0]
+            : _items.FirstOrDefault(item => item.Tag?.Id == current.Id) ?? _items[0];
 
         if (tags.Count == 0)
         {
             NoTagsHint.Text = L.Get("Tag.AddToTagsEmpty");
             NoTagsHint.Visibility = Visibility.Visible;
-            ApplyButton.IsEnabled = false;
         }
 
         LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
@@ -49,14 +59,22 @@ public partial class EntryTagsWindow : Window
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
-        if (_items.Count == 0)
+        foreach (var item in _items)
+        {
+            item.RefreshName();
+        }
+
+        if (_items.Count == 1)
         {
             NoTagsHint.Text = L.Get("Tag.AddToTagsEmpty");
         }
     }
 
+    // 单选：返回当前选中项；选中“不关联标签”时返回空列表。
     public IReadOnlyList<ClipboardTag> SelectedTags =>
-        _items.Where(item => item.IsChecked).Select(item => item.Tag).ToList();
+        TagsList.SelectedItem is TagSelectionItem { Tag: not null } item
+            ? new[] { item.Tag }
+            : Array.Empty<ClipboardTag>();
 
     private void OnApplyClick(object sender, RoutedEventArgs e)
     {

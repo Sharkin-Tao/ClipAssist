@@ -4,7 +4,8 @@
         xmlns:controls="clr-namespace:ClipAssist.Controls"
         xmlns:loc="clr-namespace:ClipAssist.Localization"
         Title="ClipAssist"
-        Width="720" Height="520"
+        Width="{StaticResource MainWindowDefaultWidth}"
+        Height="{StaticResource MainWindowDefaultHeight}"
         MinWidth="520" MinHeight="380"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
@@ -159,6 +160,11 @@
                                     <ContextMenu MinWidth="150"
                                                  DataContext="{Binding PlacementTarget.DataContext,
                                                                        RelativeSource={RelativeSource Self}}">
+                                        <MenuItem Header="{loc:Loc Tag.Edit}"
+                                                  Click="OnEditTagMenuClick"
+                                                  AutomationProperties.AutomationId="EditTagMenu"
+                                                  Visibility="{Binding IsCustom,
+                                                                       Converter={StaticResource BooleanToVisibility}}" />
                                         <MenuItem Header="{loc:Loc Tag.Delete}"
                                                   Click="OnDeleteTagMenuClick"
                                                   Foreground="{DynamicResource DangerBrush}"
@@ -274,13 +280,13 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
                                 <!-- 自定义标签的彩色竖条位于最左侧；置顶红条紧随其后。
-                                     多个标签按标签栏顺序排列，悬浮时可看到标签名。 -->
+                                     每条记录最多一个标签，悬浮时可看到标签名。 -->
                                 <StackPanel Grid.Column="0"
                                             Orientation="Horizontal"
                                             VerticalAlignment="Center">
@@ -374,10 +380,14 @@
                                             AutomationProperties.Name="{loc:Loc Main.FavoriteMarker}" />
                                 </StackPanel>
 
-                                <CheckBox Grid.Column="3"
-                                          Margin="0,0,8,0"
+                                <CheckBox Grid.Column="5"
+                                          Width="20"
+                                          Margin="8,0,0,0"
+                                          HorizontalAlignment="Right"
                                           VerticalAlignment="Center"
+                                          Panel.ZIndex="2"
                                           IsTabStop="False"
+                                          MouseDoubleClick="OnSelectionCheckBoxDoubleClick"
                                           IsChecked="{Binding IsSelected,
                                                               RelativeSource={RelativeSource AncestorType=ListBoxItem},
                                                               Mode=TwoWay}">
@@ -396,7 +406,7 @@
                                     </CheckBox.Style>
                                 </CheckBox>
 
-                                <controls:HighlightTextBlock Grid.Column="4"
+                                <controls:HighlightTextBlock Grid.Column="3"
                                                             SourceText="{Binding Preview}"
                                                             SearchText="{Binding DataContext.SearchText,
                                                                                  RelativeSource={RelativeSource AncestorType=ListBox}}"
@@ -408,7 +418,7 @@
                                                             VerticalAlignment="Center"
                                                             ToolTip="{Binding Text}" />
 
-                                <TextBlock Grid.Column="5"
+                                <TextBlock Grid.Column="4"
                                            Text="{Binding TimeText}"
                                            FontSize="11"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
@@ -452,24 +462,28 @@
                 Visibility="{Binding IsSelectionMode, Converter={StaticResource BooleanToVisibility}}">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Text="{Binding SelectionCountText}"
+                           MaxWidth="180"
                            FontSize="11"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
                            Margin="2,0,8,0" />
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <WrapPanel Grid.Column="1"
+                           Orientation="Horizontal"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center">
                     <Button Content="{loc:Loc Main.SelectAll}"
                             Click="OnSelectAllVisibleClick"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Padding="8,4"
                             MinWidth="70"
-                            Margin="0,0,6,0"
+                            Margin="0,0,6,6"
                             ToolTip="{loc:Loc Main.SelectAllTooltip}"
                             AutomationProperties.AutomationId="SelectAllVisible"
                             AutomationProperties.Name="{loc:Loc Main.SelectAllAutomation}" />
@@ -478,17 +492,42 @@
                             Style="{StaticResource SecondaryButtonStyle}"
                             Padding="8,4"
                             MinWidth="70"
-                            Margin="0,0,6,0"
+                            Margin="0,0,6,6"
                             AutomationProperties.AutomationId="ClearSelection"
                             AutomationProperties.Name="{loc:Loc Main.ClearSelectionAutomation}" />
+                    <Button Content="{loc:Loc Main.UnpinSelected}"
+                            Command="{Binding BatchUnpinCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="8,4"
+                            MinWidth="76"
+                            Margin="0,0,6,6"
+                            AutomationProperties.AutomationId="BatchUnpin"
+                            AutomationProperties.Name="{loc:Loc Main.UnpinSelectedAutomation}" />
+                    <Button Content="{loc:Loc Main.UnfavoriteSelected}"
+                            Command="{Binding BatchUnfavoriteCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="8,4"
+                            MinWidth="76"
+                            Margin="0,0,6,6"
+                            AutomationProperties.AutomationId="BatchUnfavorite"
+                            AutomationProperties.Name="{loc:Loc Main.UnfavoriteSelectedAutomation}" />
+                    <Button Content="{loc:Loc Main.ClearTagsSelected}"
+                            Command="{Binding BatchClearTagsCommand}"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Padding="8,4"
+                            MinWidth="76"
+                            Margin="0,0,6,6"
+                            AutomationProperties.AutomationId="BatchClearTags"
+                            AutomationProperties.Name="{loc:Loc Main.ClearTagsSelectedAutomation}" />
                     <Button Content="{loc:Loc Main.DeleteSelected}"
                             Command="{Binding BatchDeleteCommand}"
                             Style="{StaticResource DangerButtonStyle}"
                             Padding="8,4"
                             MinWidth="76"
+                            Margin="0,0,0,6"
                             AutomationProperties.AutomationId="BatchDelete"
                             AutomationProperties.Name="{loc:Loc Main.DeleteSelectedAutomation}" />
-                </StackPanel>
+                </WrapPanel>
             </Grid>
         </Border>
 

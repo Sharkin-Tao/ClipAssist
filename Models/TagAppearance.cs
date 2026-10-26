@@ -82,19 +82,20 @@ public sealed class TagColorOption
 
 public static class TagPalette
 {
-    public const string DefaultHex = "#0067C0";
+    public const string DefaultHex = "#2563EB";
 
+    // 比旧版更鲜明的预设色板；旧标签保存的十六进制值不受影响。
     public static IReadOnlyList<TagColorOption> All { get; } =
     [
-        new("blue", "蓝色", "#0067C0"),
-        new("cyan", "青色", "#038387"),
-        new("green", "绿色", "#107C10"),
-        new("yellow", "黄色", "#C19C00"),
-        new("orange", "橙色", "#CA5010"),
-        new("red", "红色", "#D13438"),
-        new("pink", "粉色", "#E3008C"),
-        new("purple", "紫色", "#8764B8"),
-        new("gray", "灰色", "#69797E"),
+        new("blue", "蓝色", "#2563EB"),
+        new("cyan", "青色", "#0891B2"),
+        new("green", "绿色", "#16A34A"),
+        new("yellow", "黄色", "#CA8A04"),
+        new("orange", "橙色", "#EA580C"),
+        new("red", "红色", "#DC2626"),
+        new("pink", "粉色", "#DB2777"),
+        new("purple", "紫色", "#7C3AED"),
+        new("gray", "灰色", "#64748B"),
     ];
 
     public static string Normalize(string? value)

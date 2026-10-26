@@ -1,30 +1,27 @@
 using ClipAssist.Infrastructure;
+using ClipAssist.Localization;
 using ClipAssist.Models;
 
 namespace ClipAssist.ViewModels;
 
-/// <summary>“添加到标签”窗口里的一个可勾选标签。</summary>
+/// <summary>“添加到标签”窗口中的单选行；Tag 为 null 表示不关联标签。</summary>
 public sealed class TagSelectionItem : ObservableObject
 {
-    private bool _isChecked;
-
-    public TagSelectionItem(ClipboardTag tag, bool isChecked)
+    public TagSelectionItem(ClipboardTag? tag)
     {
         Tag = tag;
-        _isChecked = isChecked;
     }
 
-    public ClipboardTag Tag { get; }
+    public ClipboardTag? Tag { get; }
 
-    public bool IsChecked
-    {
-        get => _isChecked;
-        set => SetProperty(ref _isChecked, value);
-    }
+    public bool IsNone => Tag is null;
 
-    public string Name => Tag.Name;
+    public string Name => Tag?.Name ?? L.Get("Tag.NoTag");
 
-    public string IconGlyph => Tag.IconGlyph;
+    public string IconGlyph => Tag?.IconGlyph ?? "\uE711";
 
-    public System.Windows.Media.Brush ColorBrush => Tag.ColorBrush;
+    public System.Windows.Media.Brush ColorBrush =>
+        Tag?.ColorBrush ?? System.Windows.Media.Brushes.Transparent;
+
+    public void RefreshName() => OnPropertyChanged(nameof(Name));
 }

@@ -110,6 +110,68 @@ public sealed class TagService
         return new TagCreationResult(tag, null);
     }
 
+    /// <summary>
+    /// 修改标签名称、图标或颜色。标签 Id 不变，因此历史关联不会丢失。
+    /// 先保存新的定义，写入成功后再修改内存对象，避免保存失败留下半更新状态。
+    /// </summary>
+    public TagCreationResult Update(
+        ClipboardTag tag,
+        string? name,
+        string? iconKey,
+        string? colorHex)
+    {
+        if (tag is null || !_tags.Contains(tag))
+        {
+            return new TagCreationResult(null, L.Get("Tag.NotFound"));
+        }
+
+        var error = ValidateName(
+            name,
+            _tags.Where(item => item != tag).Select(item => item.Name));
+        if (error is not null)
+        {
+            return new TagCreationResult(null, error);
+        }
+
+        var normalizedName = name!.Trim();
+        var normalizedIcon = TagIcons.NormalizeKey(iconKey);
+        var normalizedColor = TagPalette.Normalize(colorHex);
+
+        if (tag.Name == normalizedName &&
+            tag.IconKey == normalizedIcon &&
+            tag.ColorHex == normalizedColor)
+        {
+            return new TagCreationResult(tag, null);
+        }
+
+        var next = _tags
+            .Select(item => item == tag
+                ? new StoredTag(
+                    tag.Id,
+                    normalizedName,
+                    normalizedIcon,
+                    normalizedColor,
+                    tag.CreatedAt)
+                : new StoredTag(
+                    item.Id,
+                    item.Name,
+                    item.IconKey,
+                    item.ColorHex,
+                    item.CreatedAt))
+            .ToList();
+
+        if (!_storage.TrySave(next, out var saveError))
+        {
+            return new TagCreationResult(null, L.Format("Tag.SaveFailed", saveError));
+        }
+
+        tag.Name = normalizedName;
+        tag.IconKey = normalizedIcon;
+        tag.ColorHex = normalizedColor;
+        _history.NotifyTagsChanged();
+        return new TagCreationResult(tag, null);
+    }
+
     public string? Delete(ClipboardTag tag)
     {
         if (tag is null || !_tags.Contains(tag))
@@ -147,10 +209,12 @@ public sealed class TagService
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(selected);
 
+        // 业务层强制单标签：即使调用方传入多个，也只保留标签栏顺序中的第一个。
         var wanted = selected
             .Where(_tags.Contains)
             .Distinct()
             .OrderBy(tag => _tags.IndexOf(tag))
+            .Take(1)
             .ToList();
 
         if (entry.Tags.SequenceEqual(wanted))
@@ -167,6 +231,34 @@ public sealed class TagService
         _history.NotifyTagsChanged();
     }
 
+    /// <summary>
+    /// 批量解除记录与自定义标签的关联，只清关联，不删除标签定义和历史记录。
+    /// 所有记录修改完成后只触发一次持久化通知。
+    /// </summary>
+    public int ClearEntryTags(IEnumerable<ClipboardEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        var count = 0;
+        foreach (var entry in entries.Distinct())
+        {
+            if (!_history.Entries.Contains(entry) || entry.Tags.Count == 0)
+            {
+                continue;
+            }
+
+            entry.Tags.Clear();
+            count++;
+        }
+
+        if (count > 0)
+        {
+            _history.NotifyTagsChanged();
+        }
+
+        return count;
+    }
+
     /// <summary>删除标签定义或迁移旧数据后，清掉指向不存在标签的关联。</summary>
     public void RemoveInvalidAssociations()
     {
@@ -177,6 +269,7 @@ public sealed class TagService
                 .Where(_tags.Contains)
                 .Distinct()
                 .OrderBy(tag => _tags.IndexOf(tag))
+                .Take(1)
                 .ToList();
 
             if (entry.Tags.SequenceEqual(valid))

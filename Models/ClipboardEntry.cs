@@ -17,7 +17,12 @@ public sealed class ClipboardEntry : INotifyPropertyChanged
 
     public ClipboardEntry()
     {
-        Tags.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTags));
+        Tags.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasTags));
+            OnPropertyChanged(nameof(PrimaryTag));
+            OnPropertyChanged(nameof(HasStatus));
+        };
     }
 
     /// <summary>唯一标识。M3 持久化后用它来识别同一条记录。</summary>
@@ -75,6 +80,7 @@ public sealed class ClipboardEntry : INotifyPropertyChanged
 
             _isPinned = value;
             OnPropertyChanged(nameof(IsPinned));
+            OnPropertyChanged(nameof(HasStatus));
         }
     }
 
@@ -93,13 +99,20 @@ public sealed class ClipboardEntry : INotifyPropertyChanged
 
             _isFavorite = value;
             OnPropertyChanged(nameof(IsFavorite));
+            OnPropertyChanged(nameof(HasStatus));
         }
     }
 
-    /// <summary>这条记录关联的自定义标签。顺序与标签栏的创建顺序一致。</summary>
+    /// <summary>这条记录关联的自定义标签；业务层保证最多一个。</summary>
     public ObservableCollection<ClipboardTag> Tags { get; } = [];
 
     public bool HasTags => Tags.Count > 0;
+
+    /// <summary>是否存在任一需要在浮窗左侧展示的状态。</summary>
+    public bool HasStatus => HasTags || IsPinned || IsFavorite;
+
+    /// <summary>主窗口和浮窗共用的唯一标签标记；业务层保证最多一个。</summary>
+    public ClipboardTag? PrimaryTag => Tags.Count > 0 ? Tags[0] : null;
 
     /// <summary>UI 自动化/读屏软件读取列表项时使用的内容。</summary>
     public override string ToString() => Preview;

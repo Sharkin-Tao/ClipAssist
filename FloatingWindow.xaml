@@ -216,11 +216,44 @@
                             <DataTemplate>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
-                                    <controls:HighlightTextBlock Grid.Column="0"
+                                    <!-- 紧凑状态区：唯一标签色条、置顶红条、收藏蓝条，互不覆盖。 -->
+                                    <StackPanel Grid.Column="0"
+                                                Orientation="Horizontal"
+                                                VerticalAlignment="Center"
+                                                Margin="0,0,6,0"
+                                                Visibility="{Binding HasStatus,
+                                                                     Converter={StaticResource BooleanToVisibility}}">
+                                        <Border Width="3"
+                                                Height="16"
+                                                Margin="0,0,2,0"
+                                                CornerRadius="1.5"
+                                                Background="{Binding PrimaryTag.ColorBrush}"
+                                                ToolTip="{Binding PrimaryTag.Name}"
+                                                Visibility="{Binding HasTags,
+                                                                     Converter={StaticResource BooleanToVisibility}}" />
+                                        <Border Width="3"
+                                                Height="16"
+                                                Margin="0,0,2,0"
+                                                CornerRadius="1.5"
+                                                Background="{DynamicResource PinnedMarkerBrush}"
+                                                ToolTip="{loc:Loc Main.PinnedMarker}"
+                                                Visibility="{Binding IsPinned,
+                                                                     Converter={StaticResource BooleanToVisibility}}" />
+                                        <Border Width="3"
+                                                Height="16"
+                                                CornerRadius="1.5"
+                                                Background="{DynamicResource FavoriteMarkerBrush}"
+                                                ToolTip="{loc:Loc Main.FavoriteMarker}"
+                                                Visibility="{Binding IsFavorite,
+                                                                     Converter={StaticResource BooleanToVisibility}}" />
+                                    </StackPanel>
+
+                                    <controls:HighlightTextBlock Grid.Column="1"
                                                                 SourceText="{Binding Preview}"
                                                                 SearchText="{Binding DataContext.SearchText,
                                                                                      RelativeSource={RelativeSource AncestorType=ListBox}}"
@@ -232,7 +265,7 @@
                                                                 VerticalAlignment="Center"
                                                                 ToolTip="{Binding Text}" />
 
-                                    <TextBlock Grid.Column="1"
+                                    <TextBlock Grid.Column="2"
                                                Text="{Binding TimeText}"
                                                FontSize="10"
                                                Foreground="{DynamicResource TextSecondaryBrush}"

@@ -25,11 +25,13 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0">
-            <TextBlock Text="{loc:Loc Tag.CreateTitle}"
+            <TextBlock x:Name="HeaderText"
+                       Text="{loc:Loc Tag.CreateTitle}"
                        FontSize="16"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Text="{loc:Loc Tag.CreateSubtitle}"
+            <TextBlock x:Name="SubtitleText"
+                       Text="{loc:Loc Tag.CreateSubtitle}"
                        Margin="0,6,0,0"
                        FontSize="12"
                        TextWrapping="Wrap"

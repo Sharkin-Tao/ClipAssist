@@ -224,7 +224,8 @@ public sealed class HistoryPersistence : IDisposable
                 entry.UpdatedAt,
                 entry.IsPinned,
                 entry.IsFavorite,
-                entry.Tags.Select(tag => tag.Id).ToList()))
+                // 只写一个标签 ID；旧的多个关联会在加载时归一化。
+                entry.Tags.Take(1).Select(tag => tag.Id).ToList()))
             .ToList();
 
     private ClipboardEntry CreateEntry(StoredEntry stored)
@@ -241,13 +242,17 @@ public sealed class HistoryPersistence : IDisposable
 
         if (stored.TagIds is not null && _resolveTag is not null)
         {
+            // 兼容旧的多标签数据：按保存顺序保留第一个仍存在的标签。
             foreach (var tagId in stored.TagIds.Distinct())
             {
                 var tag = _resolveTag(tagId);
-                if (tag is not null && !entry.Tags.Contains(tag))
+                if (tag is null)
                 {
-                    entry.Tags.Add(tag);
+                    continue;
                 }
+
+                entry.Tags.Add(tag);
+                break;
             }
         }
 
