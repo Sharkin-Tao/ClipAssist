@@ -35,6 +35,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _isSelectionMode;
     private bool _deleteInProgress;
     private bool _bulkUpdateInProgress;
+    private bool _isViewActive = true;
 
     public MainViewModel(
         ClipboardHistory history,
@@ -100,6 +101,28 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>请求界面清空 ListBox 的多选集合（例如搜索条件改变或退出多选）。</summary>
     public event EventHandler? SelectionResetRequested;
+
+    /// <summary>
+    /// 主窗口隐藏到托盘时暂停列表刷新。历史数据仍由 ClipboardHistory 正常维护，
+    /// 只是不再为不可见的列表重算过滤、排序和状态文本；重新显示时补一次。
+    /// </summary>
+    public void SetViewActive(bool active)
+    {
+        if (_isViewActive == active)
+        {
+            return;
+        }
+
+        _isViewActive = active;
+        if (!active)
+        {
+            return;
+        }
+
+        // 隐藏期间可能有记录被新复制内容挤出上限，恢复时先清理失效选择。
+        PruneSelection();
+        RefreshView();
+    }
 
     private static bool ConfirmDeleteWithDialog(string title, string message, string confirmText)
     {
@@ -410,11 +433,21 @@ public sealed class MainViewModel : ObservableObject
 
         OnPropertyChanged(nameof(SelectionModeButtonText));
         OnPropertyChanged(nameof(SelectionCountText));
-        RefreshView();
+        if (_isViewActive)
+        {
+            RefreshView();
+        }
     }
 
     private void OnHistoryChanged(object? sender, EventArgs e)
     {
+        // 托盘状态下主窗口不可见，没必要为列表重算过滤、排序、状态文本或命令状态；
+        // 重新显示时 SetViewActive(true) 会补一次 PruneSelection + RefreshView。
+        if (!_isViewActive)
+        {
+            return;
+        }
+
         // 新记录可能影响“清空”按钮是否可用；删除/恢复也可能让已选 ID 失效。
         PruneSelection();
         CommandManager.InvalidateRequerySuggested();
@@ -500,6 +533,11 @@ public sealed class MainViewModel : ObservableObject
 
     private void RefreshView()
     {
+        if (!_isViewActive)
+        {
+            return;
+        }
+
         Items.Refresh();
 
         var total = _history.Entries.Count;

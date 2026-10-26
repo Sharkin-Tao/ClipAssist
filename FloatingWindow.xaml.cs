@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using ClipAssist.Models;
 using ClipAssist.Services;
+using ClipAssist.ViewModels;
 
 namespace ClipAssist;
 
@@ -33,6 +34,7 @@ public partial class FloatingWindow : Window
         Loaded += OnLoaded;
         SourceInitialized += OnSourceInitialized;
         StateChanged += OnStateChanged;
+        IsVisibleChanged += OnVisibilityChanged;
         Closed += OnClosed;
     }
 
@@ -254,8 +256,21 @@ public partial class FloatingWindow : Window
         }
     }
 
+    private void OnVisibilityChanged(object? sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (DataContext is FloatingViewModel viewModel)
+        {
+            viewModel.SetActive(IsVisible);
+        }
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
+        if (DataContext is FloatingViewModel viewModel)
+        {
+            viewModel.SetActive(false);
+        }
+
         _windowSource?.RemoveHook(OnWindowMessage);
         _windowSource = null;
     }

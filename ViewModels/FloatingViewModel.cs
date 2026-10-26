@@ -11,7 +11,7 @@ namespace ClipAssist.ViewModels;
 /// 浮窗专用的轻量视图模型：只负责搜索、过滤和列表空状态。
 /// 历史数据仍来自同一个 ClipboardHistory，不复制、不缓存第二份记录。
 /// </summary>
-public sealed class FloatingViewModel : ObservableObject
+public sealed class FloatingViewModel : ObservableObject, IDisposable
 {
     private readonly ClipboardHistory _history;
     private readonly CollectionViewSource _viewSource;
@@ -19,6 +19,8 @@ public sealed class FloatingViewModel : ObservableObject
     private ClipboardEntry? _selectedItem;
     private bool _isListEmpty;
     private string _emptyHintText = string.Empty;
+    private bool _isActive = true;
+    private bool _disposed;
 
     public FloatingViewModel(ClipboardHistory history)
     {
@@ -74,11 +76,23 @@ public sealed class FloatingViewModel : ObservableObject
         private set => SetProperty(ref _emptyHintText, value);
     }
 
-    private bool MatchesSearch(object item) =>
-        item is ClipboardEntry entry && ClipboardSearchMatcher.Matches(entry, _searchText);
-
-    private void OnHistoryChanged(object? sender, EventArgs e)
+    /// <summary>
+    /// 浮窗关闭或最小化后暂停过滤和空状态计算；再次显示时补一次。
+    /// 共享历史仍由 ClipboardHistory 正常更新，不会暂停剪贴板捕获。
+    /// </summary>
+    public void SetActive(bool active)
     {
+        if (_isActive == active)
+        {
+            return;
+        }
+
+        _isActive = active;
+        if (!active)
+        {
+            return;
+        }
+
         if (SelectedItem is not null && !_history.Entries.Contains(SelectedItem))
         {
             SelectedItem = null;
@@ -87,10 +101,57 @@ public sealed class FloatingViewModel : ObservableObject
         RefreshView();
     }
 
-    private void OnLanguageChanged(object? sender, EventArgs e) => RefreshView();
+    private bool MatchesSearch(object item) =>
+        item is ClipboardEntry entry && ClipboardSearchMatcher.Matches(entry, _searchText);
+
+    private void OnHistoryChanged(object? sender, EventArgs e)
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+
+        if (SelectedItem is not null && !_history.Entries.Contains(SelectedItem))
+        {
+            SelectedItem = null;
+        }
+
+        RefreshView();
+    }
+
+    /// <summary>
+    /// 浮窗关闭后释放它专用的视图和事件订阅；下次打开重新创建，
+    /// 避免一个已经关闭的浮窗长期持有第二个 CollectionView。
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _history.Changed -= OnHistoryChanged;
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+        Items.Filter = null;
+        _viewSource.Source = null;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        if (_isActive)
+        {
+            RefreshView();
+        }
+    }
 
     private void RefreshView()
     {
+        if (!_isActive)
+        {
+            return;
+        }
+
         Items.Refresh();
 
         var total = _history.Entries.Count;

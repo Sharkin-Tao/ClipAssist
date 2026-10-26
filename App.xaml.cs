@@ -19,6 +19,7 @@ namespace ClipAssist;
 public partial class App : Application
 {
     private ClipboardService? _clipboardService;
+    private ClipboardHistory? _history;
     private HistoryPersistence? _persistence;
     private HotkeyManager? _hotkeyManager;
     private TrayService? _tray;
@@ -171,6 +172,7 @@ public partial class App : Application
 
         var storage = new ClipboardStorage(location.Directory);
         var history = new ClipboardHistory();
+        _history = history;
         var tagStorage = new TagStorage(location.Directory);
         var tagService = new TagService(tagStorage, history);
         var tagWarning = tagService.Load();
@@ -198,7 +200,6 @@ public partial class App : Application
             saveHistory: persistence.SaveCurrentAsync,
             tagService: tagService);
         _viewModel = viewModel;
-        _floatingViewModel = new FloatingViewModel(history);
         persistence.Notice += (_, message) => viewModel.ShowNotice(message);
 
         var window = new MainWindow
@@ -304,10 +305,14 @@ public partial class App : Application
     /// </summary>
     private void OpenFloatingWindow()
     {
-        if (_floatingViewModel is null)
+        if (_history is null)
         {
             return;
         }
+
+        // 浮窗通常只在按快捷键/托盘入口时使用；延迟创建可避免从不打开浮窗的
+        // 托盘常驻场景提前分配第二个 CollectionView 及其事件订阅。
+        _floatingViewModel ??= new FloatingViewModel(_history);
 
         if (_floatingWindow is { IsLoaded: true } existing)
         {
@@ -351,6 +356,11 @@ public partial class App : Application
             {
                 _floatingWindow = null;
             }
+
+            // 关闭后不再保留仅供该浮窗使用的第二份视图/事件订阅；
+            // 下次打开时 OpenFloatingWindow 会重新创建。
+            _floatingViewModel?.Dispose();
+            _floatingViewModel = null;
         };
 
         _floatingWindow = floating;

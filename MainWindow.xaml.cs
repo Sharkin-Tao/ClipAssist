@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -44,12 +45,15 @@ public partial class MainWindow : Window
     private bool _isInternalDrag;
 
     private ClipboardEntry? _contextEntry;
+    private bool _historyViewDetached;
+    private double _historyScrollOffset;
 
     public MainWindow()
     {
         InitializeComponent();
         PreviewKeyDown += OnPreviewKeyDown;
         DataContextChanged += OnDataContextChanged;
+        IsVisibleChanged += OnWindowVisibilityChanged;
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -63,12 +67,105 @@ public partial class MainWindow : Window
         if (_viewModel is not null)
         {
             _viewModel.SelectionResetRequested += OnSelectionResetRequested;
+            _viewModel.SetViewActive(IsVisible);
         }
     }
 
     private void OnSelectionResetRequested(object? sender, EventArgs e)
     {
         ClearListSelection();
+    }
+
+    private void OnWindowVisibilityChanged(object? sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            RestoreHistoryView();
+            _viewModel?.SetViewActive(true);
+            return;
+        }
+
+        _viewModel?.SetViewActive(false);
+        ReleaseHistoryViewWhenHidden();
+    }
+
+    /// <summary>
+    /// 隐藏到托盘后释放历史列表项的可视化树。窗口本身、数据、搜索条件和命令都保留，
+    /// 再次显示时重新绑定同一个视图；这样不必销毁并重建主窗口。
+    /// </summary>
+    private void ReleaseHistoryViewWhenHidden()
+    {
+        if (_historyViewDetached || !IsLoaded)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Background,
+            new Action(() =>
+            {
+                if (IsVisible || !IsLoaded || _historyViewDetached)
+                {
+                    return;
+                }
+
+                if (FindVisualChild<ScrollViewer>(HistoryList) is { } scrollViewer)
+                {
+                    _historyScrollOffset = scrollViewer.VerticalOffset;
+                }
+
+                ResetDragState();
+                HistoryContextMenu.IsOpen = false;
+                _viewModel?.ClearSelection();
+
+                _historyViewDetached = true;
+                HistoryList.ItemsSource = null;
+                HistoryList.UpdateLayout();
+            }));
+    }
+
+    private void RestoreHistoryView()
+    {
+        if (!_historyViewDetached)
+        {
+            return;
+        }
+
+        _historyViewDetached = false;
+        HistoryList.SetBinding(
+            ItemsControl.ItemsSourceProperty,
+            new Binding(nameof(MainViewModel.Items)) { Mode = BindingMode.OneWay });
+
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Loaded,
+            new Action(() =>
+            {
+                if (!IsVisible || _historyViewDetached)
+                {
+                    return;
+                }
+
+                FindVisualChild<ScrollViewer>(HistoryList)?.ScrollToVerticalOffset(_historyScrollOffset);
+            }));
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is T result)
+            {
+                return result;
+            }
+
+            if (FindVisualChild<T>(child) is T nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -693,6 +790,10 @@ public partial class MainWindow : Window
     {
         _pendingSearchFocus = true;
         _selectSearchTextOnFocus = selectSearchTextOnActivate;
+
+        // 托盘期间可能已释放列表项；先恢复绑定和视图，再显示窗口，避免空白一帧。
+        RestoreHistoryView();
+        _viewModel?.SetViewActive(true);
 
         if (!IsVisible)
         {
