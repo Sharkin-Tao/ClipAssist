@@ -13,9 +13,12 @@ ClipAssist is under active development. Features and behavior may change as the 
 - **Clipboard History** — Keep track of recently copied text.
 - **Search** — Quickly find entries in clipboard history.
 - **Search Highlighting** — Highlight matching text in search results.
-- **History Management** — Delete individual entries and manage clipboard history.
-- **Floating Window** — Access clipboard history through a compact floating interface.
+- **History Management** — Delete individual entries, reorder history, and use multi-select bulk actions.
+- **Pins, Favorites, and Tags** — Keep important entries accessible and organize them with one colored custom tag per entry.
+- **Floating Window** — Access clipboard history through a compact floating interface that opens near the mouse pointer.
 - **Drag-to-Copy** — Manually drag text from the floating window to compatible external applications to copy or transfer it.
+- **Chinese and English Interface** — Choose the interface language on first launch or switch it at any time in Settings.
+- **Tray Mode** — Keep clipboard monitoring, shortcuts, and persistence running while the main window is in the tray.
 - **Global Keyboard Shortcuts** — Access clipboard features using keyboard shortcuts.
 
 ## Download

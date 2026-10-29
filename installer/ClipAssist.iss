@@ -1,8 +1,8 @@
 #define MyAppName "ClipAssist"
-#define MyAppVersion "0.1.1"
+#define MyAppVersion "0.2.0"
 #define MyAppExeName "ClipAssist.exe"
-#define MyReleaseDir "E:\ClipAssist-Release\v0.1.1\app"
-#define MyOutputDir "E:\ClipAssist-Release\v0.1.1"
+#define MyReleaseDir "E:\ClipAssist-Release\v0.2.0\app"
+#define MyOutputDir "E:\ClipAssist-Release\v0.2.0"
 #define MyProjectDir "E:\ClipAssist-v0.1\ClipAssist"
 
 [Setup]
@@ -10,11 +10,12 @@ AppId={{6E7D4D89-2C0F-4F45-9B51-8F63B6D72A11}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
-VersionInfoVersion=0.1.1.0
-VersionInfoProductVersion=0.1.1
+VersionInfoVersion=0.2.0.0
+VersionInfoProductVersion=0.2.0
 VersionInfoCompany=ClipAssist
 VersionInfoCopyright=Copyright (C) 2026 ClipAssist. All rights reserved.
 VersionInfoDescription=ClipAssist Setup
+VersionInfoProductName=ClipAssist
 DefaultDirName={localappdata}\Programs\ClipAssist
 DefaultGroupName=ClipAssist
 DisableProgramGroupPage=yes
@@ -22,7 +23,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#MyOutputDir}
-OutputBaseFilename=ClipAssist-0.1.1-win-x64-setup
+OutputBaseFilename=ClipAssist-0.2.0-win-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
