@@ -540,10 +540,26 @@ public sealed class MainViewModel : ObservableObject
 
         Items.Refresh();
 
-        var total = _history.Entries.Count;
-        var visible = _history.Entries.Count(MatchesFilter);
-        var pinned = _history.PinnedCount;
-        var favorite = _history.Entries.Count(entry => entry.IsFavorite);
+        // 一次遍历统计总数/置顶/收藏；可见数直接取已过滤视图，
+        // 避免在每次历史变更时对 500 条记录重复执行三遍筛选。
+        var total = 0;
+        var pinned = 0;
+        var favorite = 0;
+        foreach (var entry in _history.Entries)
+        {
+            total++;
+            if (entry.IsPinned)
+            {
+                pinned++;
+            }
+
+            if (entry.IsFavorite)
+            {
+                favorite++;
+            }
+        }
+
+        var visible = Items.Cast<ClipboardEntry>().Count();
         var tagFiltered = _selectedTagFilter is { Kind: not TagFilterKind.All };
         var filtered = !string.IsNullOrWhiteSpace(_searchText) || tagFiltered;
 

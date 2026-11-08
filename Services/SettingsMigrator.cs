@@ -115,6 +115,29 @@ public static class SettingsMigrator
                 warnings.Add(L.Get("Settings.Warning.LanguageFormat"));
             }
 
+            var hasShutdownCleanup = root.TryGetProperty(
+                "shutdownCleanup",
+                out var shutdownCleanupElement);
+
+            if (hasShutdownCleanup &&
+                shutdownCleanupElement.ValueKind is not JsonValueKind.Object and not JsonValueKind.Null)
+            {
+                sanitizedNode ??= JsonNode.Parse(root.GetRawText())!.AsObject();
+                sanitizedNode.Remove("shutdownCleanup");
+                sanitized = true;
+                warnings.Add(L.Get("Settings.Warning.ShutdownCleanupInvalid"));
+            }
+            else if (hasShutdownCleanup &&
+                shutdownCleanupElement.ValueKind == JsonValueKind.Object &&
+                shutdownCleanupElement.TryGetProperty("enabled", out var cleanupEnabledElement) &&
+                cleanupEnabledElement.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
+            {
+                sanitizedNode ??= JsonNode.Parse(root.GetRawText())!.AsObject();
+                sanitizedNode.Remove("shutdownCleanup");
+                sanitized = true;
+                warnings.Add(L.Get("Settings.Warning.ShutdownCleanupInvalid"));
+            }
+
             if (sanitizedNode is not null)
             {
                 rootForDeserialize = JsonSerializer.SerializeToElement(

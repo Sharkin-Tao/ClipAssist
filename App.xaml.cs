@@ -39,9 +39,11 @@ public partial class App : Application
     private StartupService? _startupService;
 
     private bool _isExiting;
+    private bool _shutdownCleanupAttempted;
     private bool _isStartupLaunch;
     private bool _showRequestedBeforeWindowReady;
     private bool _storageRelocationSucceeded;
+    private bool _startupCompleted;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -182,6 +184,7 @@ public partial class App : Application
 
         _clipboardService = new ClipboardService(history);
         _persistence = persistence;
+        SessionEnding += OnSessionEnding;
 
         var startupNotice = JoinNotices(
             loadWarning,
@@ -202,33 +205,13 @@ public partial class App : Application
         _viewModel = viewModel;
         persistence.Notice += (_, message) => viewModel.ShowNotice(message);
 
-        var window = new MainWindow
-        {
-            DataContext = viewModel,
-        };
-
-        // 恢复上次普通状态下的位置；没有有效记录时保持 XAML 里的居中。
-        var placement = WindowPlacementService.Sanitize(
-            _settingsService.Current.Window,
-            window.MinWidth,
-            window.MinHeight,
-            WindowPlacementService.VirtualScreen,
-            WindowPlacementService.PrimaryWorkArea);
-
-        WindowPlacementService.Apply(window, placement);
-
-        window.Closing += OnMainWindowClosing;
-        window.ExitRequested += (_, _) => ExitApplication();
-        window.SettingsRequested += (_, _) => OpenSettingsWindow();
-        window.FloatingModeRequested += (_, _) => OpenFloatingWindow();
-        _window = window;
-        MainWindow = window;
-
         // 开机登录时由 Run 项带 --startup 启动：只创建后台服务和托盘图标，
-        // 不显示、不激活主窗口，也不把焦点交给搜索框。
-        // 用户手动启动或从托盘入口打开时，仍走下面的正常显示路径。
+        // 不创建主窗口，也不把焦点交给搜索框。主窗口在用户第一次打开时
+        // 才由 CreateMainWindow 按需创建。
+        // 用户手动启动时仍立即创建并显示主窗口。
         if (!_isStartupLaunch)
         {
+            var window = CreateMainWindow();
             window.Show();
             _themeService.ApplyWindowChrome(window);
         }
@@ -298,6 +281,42 @@ public partial class App : Application
             _showRequestedBeforeWindowReady = false;
             ShowMainWindow();
         }
+
+        _startupCompleted = true;
+    }
+
+    /// <summary>
+    /// 按需创建主窗口并接回窗口事件。静默启动时不会创建窗口；
+    /// 用户第一次打开主窗口时才执行到这里。
+    /// </summary>
+    private MainWindow CreateMainWindow()
+    {
+        var viewModel = _viewModel
+            ?? throw new InvalidOperationException("Main view model is not initialized.");
+
+        var window = new MainWindow
+        {
+            DataContext = viewModel,
+        };
+
+        // 恢复上次普通状态下的位置；没有有效记录时保持 XAML 里的居中。
+        var placement = WindowPlacementService.Sanitize(
+            _settingsService?.Current.Window,
+            window.MinWidth,
+            window.MinHeight,
+            WindowPlacementService.VirtualScreen,
+            WindowPlacementService.PrimaryWorkArea);
+
+        WindowPlacementService.Apply(window, placement);
+
+        window.Closing += OnMainWindowClosing;
+        window.ExitRequested += (_, _) => ExitApplication();
+        window.SettingsRequested += (_, _) => OpenSettingsWindow();
+        window.FloatingModeRequested += (_, _) => OpenFloatingWindow();
+
+        _window = window;
+        MainWindow = window;
+        return window;
     }
 
     /// <summary>
@@ -382,14 +401,16 @@ public partial class App : Application
             return;
         }
 
-        if (_window is null)
-        {
-            return;
-        }
-
-        if (!_window.IsVisible)
+        // 主窗口可能尚未创建（静默启动），或已隐藏到托盘；设置窗口需要一个可用 Owner。
+        if (_window is null || !_window.IsVisible)
         {
             ShowMainWindow();
+        }
+
+        var ownerWindow = _window;
+        if (ownerWindow is null)
+        {
+            return;
         }
 
         var dataDirectory = _dataLocation?.Directory ?? AppPaths.GetDataDirectory();
@@ -412,9 +433,11 @@ public partial class App : Application
             ApplyHotkeyFromSettingsWindow,
             ApplyThemeFromSettingsWindow,
             LocalizationService.Instance.CurrentLanguage,
-            ApplyLanguageFromSettingsWindow)
+            ApplyLanguageFromSettingsWindow,
+            _settingsService?.Current.ShutdownCleanup?.Enabled ?? false,
+            ApplyShutdownCleanupFromSettingsWindow)
         {
-            Owner = _window,
+            Owner = ownerWindow,
         };
 
         dialog.SourceInitialized += (_, _) => _themeService?.ApplyWindowChrome(dialog);
@@ -436,6 +459,16 @@ public partial class App : Application
         {
             RestartAfterStorageChange();
         }
+    }
+
+    private SettingsSaveResult ApplyShutdownCleanupFromSettingsWindow(bool enabled)
+    {
+        if (_settingsService is null)
+        {
+            return new SettingsSaveResult(false, L.Get("Settings.Warning.ReadOnly"));
+        }
+
+        return _settingsService.SaveShutdownCleanup(enabled);
     }
 
     private HotkeyApplyResult ApplyHotkeyFromSettingsWindow(
@@ -650,7 +683,8 @@ public partial class App : Application
     {
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (_window is null)
+            // 启动流程尚未完成时，主窗口还不存在，先记录下来，启动末尾再显示。
+            if (_window is null && !_startupCompleted)
             {
                 _showRequestedBeforeWindowReady = true;
                 return;
@@ -670,6 +704,13 @@ public partial class App : Application
         }
 
         var selectSearchText = _settingsService?.Current.Focus?.SelectSearchTextOnActivate ?? true;
+
+        // 静默启动时窗口还没有创建；用户第一次打开时按需创建。
+        if (_window is null)
+        {
+            CreateMainWindow();
+        }
+
         if (_window is null)
         {
             return;
@@ -698,6 +739,10 @@ public partial class App : Application
         }
 
         SaveWindowPlacement();
+
+        // 隐藏前交还键盘焦点，避免隐藏窗口继续持有输入焦点；
+        // 下次 ShowAndActivate 会把焦点重新放回搜索框。
+        System.Windows.Input.Keyboard.ClearFocus();
 
         e.Cancel = true;
         _window?.Hide();
@@ -807,8 +852,77 @@ public partial class App : Application
     private static string IconPath =>
         Path.Combine(AppContext.BaseDirectory, "Assets", "ClipAssist.ico");
 
+    private void OnSessionEnding(object? sender, SessionEndingCancelEventArgs e)
+    {
+        // 普通退出、关闭主窗口、注销都不在这里清理；只响应系统关机/重启。
+        if (e.ReasonSessionEnding != ReasonSessionEnding.Shutdown)
+        {
+            return;
+        }
+
+        if (_shutdownCleanupAttempted)
+        {
+            return;
+        }
+
+        _shutdownCleanupAttempted = true;
+
+        if (_settingsService?.Current.ShutdownCleanup?.Enabled != true ||
+            _history is null ||
+            _persistence is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<RemovedHistoryEntry> removed = Array.Empty<RemovedHistoryEntry>();
+
+        try
+        {
+            var ids = _history.Entries
+                .Where(entry => !entry.IsFavorite && entry.Tags.Count == 0)
+                .Select(entry => entry.Id)
+                .ToArray();
+
+            if (ids.Length == 0)
+            {
+                return;
+            }
+
+            removed = _history.RemoveByIds(ids);
+            if (removed.Count == 0)
+            {
+                return;
+            }
+
+            var save = _persistence.SaveForShutdown();
+            if (save.Success)
+            {
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            // 关机阶段不能弹窗或抛出异常；下面尽量恢复内存并再写一次原数据。
+        }
+
+        try
+        {
+            if (removed.Count > 0)
+            {
+                _history.Restore(removed);
+                _persistence.SaveForShutdown();
+            }
+        }
+        catch (Exception)
+        {
+            // 原文件在保存失败时通常仍是完整的；这里不再阻塞系统关机。
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        SessionEnding -= OnSessionEnding;
+
         // 迁移成功后不再保存旧目录；否则退出时仍可能把最后状态写回旧位置。
         if (!_storageRelocationSucceeded)
         {

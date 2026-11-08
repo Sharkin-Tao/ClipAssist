@@ -28,6 +28,7 @@ public sealed class HistoryPersistence : IDisposable
 
     private bool _disposed;
     private bool _paused;
+    private long _saveSequence;
 
     /// <summary>保存失败、加载异常等需要展示给用户的提示。</summary>
     public event EventHandler<string>? Notice;
@@ -78,11 +79,36 @@ public sealed class HistoryPersistence : IDisposable
     {
         try
         {
-            _storage.Save(TakeSnapshot());
+            _storage.Save(TakeSnapshot(), ++_saveSequence);
         }
         catch (Exception ex)
         {
             Notice?.Invoke(this, L.Format("History.SaveFailed", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// 关机清理专用：停止防抖计时器并同步保存当前快照。
+    /// 不等待正在排队的异步保存；保存带顺序号，旧快照不会覆盖本次清理结果。
+    /// </summary>
+    public HistorySaveResult SaveForShutdown()
+    {
+        if (_disposed)
+        {
+            return new HistorySaveResult(false, L.Get("History.Disposed"));
+        }
+
+        _paused = true;
+        _timer.Stop();
+
+        try
+        {
+            _storage.Save(TakeSnapshot(), ++_saveSequence);
+            return new HistorySaveResult(true, null);
+        }
+        catch (Exception ex)
+        {
+            return new HistorySaveResult(false, L.Format("History.SaveFailed", ex.Message));
         }
     }
 
@@ -100,7 +126,8 @@ public sealed class HistoryPersistence : IDisposable
         await _saveGate.WaitAsync().ConfigureAwait(true);
         try
         {
-            _storage.Save(TakeSnapshot());
+            var snapshot = TakeSnapshot();
+            _storage.Save(snapshot, ++_saveSequence);
         }
         catch
         {
@@ -148,7 +175,8 @@ public sealed class HistoryPersistence : IDisposable
             {
                 // 快照在拿到写锁后生成，排队中的保存不会使用删除前的旧集合。
                 var snapshot = TakeSnapshot();
-                await Task.Run(() => _storage.Save(snapshot)).ConfigureAwait(true);
+                var sequence = ++_saveSequence;
+                await Task.Run(() => _storage.Save(snapshot, sequence)).ConfigureAwait(true);
                 result = new HistorySaveResult(true, null);
             }
             catch (Exception ex)
@@ -201,9 +229,15 @@ public sealed class HistoryPersistence : IDisposable
 
         try
         {
+            if (_paused)
+            {
+                return;
+            }
+
             // 必须在拿到写锁后再取快照：否则较早排队的旧快照可能覆盖刚完成的删除。
             var snapshot = TakeSnapshot();
-            await Task.Run(() => _storage.Save(snapshot)).ConfigureAwait(true);
+            var sequence = ++_saveSequence;
+            await Task.Run(() => _storage.Save(snapshot, sequence)).ConfigureAwait(true);
         }
         catch (Exception ex)
         {

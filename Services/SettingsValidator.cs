@@ -92,6 +92,12 @@ public static class SettingsValidator
             changed = true;
         }
 
+        if (settings.ShutdownCleanup is null)
+        {
+            settings.ShutdownCleanup = new ShutdownCleanupSettings();
+            changed = true;
+        }
+
         if (settings.Language is null)
         {
             settings.Language = new LanguageSettings();

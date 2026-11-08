@@ -37,6 +37,9 @@ public sealed class ClipboardStorage
     public const string DefaultFolderName = AppPaths.AppFolderName;
     public const string FileName = AppPaths.HistoryFileName;
 
+    private readonly object _saveSync = new();
+    private long _lastSavedSequence = -1;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -92,25 +95,48 @@ public sealed class ClipboardStorage
     /// 保存全部记录。调用方保证 entries 已经是固定快照，
     /// 这样后台线程序列化时不会被界面线程同时修改。
     /// </summary>
-    public void Save(IReadOnlyList<StoredEntry> entries)
+    public void Save(IReadOnlyList<StoredEntry> entries) =>
+        SaveCore(entries, sequence: null);
+
+    /// <summary>
+    /// 带顺序号的保存。关机清理写入后，仍在排队的旧快照会因顺序号更小而跳过，
+    /// 避免进程退出前用旧历史覆盖刚完成的清理结果。
+    /// </summary>
+    public void Save(IReadOnlyList<StoredEntry> entries, long sequence) =>
+        SaveCore(entries, sequence);
+
+    private void SaveCore(IReadOnlyList<StoredEntry> entries, long? sequence)
     {
         ArgumentNullException.ThrowIfNull(entries);
 
-        Directory.CreateDirectory(DirectoryPath);
-
-        var tempPath = FilePath + ".tmp";
-
-        using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+        lock (_saveSync)
         {
-            JsonSerializer.Serialize(stream, entries, JsonOptions);
-            // 把缓冲区真正刷到磁盘，降低断电导致文件不完整的概率。
-            stream.Flush(flushToDisk: true);
-        }
+            if (sequence is { } requested && requested < _lastSavedSequence)
+            {
+                return;
+            }
 
-        // 同卷内“重命名覆盖”是原子操作：读者要么看到旧文件，要么看到新文件，
-        // 不会看到写了一半的内容。这里不用 File.Replace，因为它在部分环境
-        // （受控目录、某些同步盘）会因权限被拒绝而失败。
-        File.Move(tempPath, FilePath, overwrite: true);
+            Directory.CreateDirectory(DirectoryPath);
+
+            var tempPath = FilePath + ".tmp";
+
+            using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, entries, JsonOptions);
+                // 把缓冲区真正刷到磁盘，降低断电导致文件不完整的概率。
+                stream.Flush(flushToDisk: true);
+            }
+
+            // 同卷内“重命名覆盖”是原子操作：读者要么看到旧文件，要么看到新文件，
+            // 不会看到写了一半的内容。这里不用 File.Replace，因为它在部分环境
+            // （受控目录、某些同步盘）会因权限被拒绝而失败。
+            File.Move(tempPath, FilePath, overwrite: true);
+
+            if (sequence is { } saved)
+            {
+                _lastSavedSequence = saved;
+            }
+        }
     }
 
     private LoadResult HandleCorruptFile()

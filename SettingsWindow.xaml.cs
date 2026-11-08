@@ -19,6 +19,7 @@ public partial class SettingsWindow : Window
     private readonly Func<HotkeyGesture, bool, HotkeyApplyResult> _apply;
     private readonly Func<ThemePreference, ThemeApplyResult> _applyTheme;
     private readonly Func<LanguagePreference, LanguageApplyResult> _applyLanguage;
+    private readonly Func<bool, SettingsSaveResult> _applyShutdownCleanup;
     private readonly Func<string, Task<StorageMigrationResult>> _applyStorage;
     private readonly StartupService _startupService;
     private readonly HotkeyGesture _saved;
@@ -35,6 +36,7 @@ public partial class SettingsWindow : Window
     private bool _initializingTheme;
     private bool _initializingLanguage;
     private bool _initializingStartup;
+    private bool _initializingShutdownCleanup;
     private bool _startupBusy;
 
     public bool StorageChanged { get; private set; }
@@ -52,7 +54,9 @@ public partial class SettingsWindow : Window
         Func<HotkeyGesture, bool, HotkeyApplyResult> apply,
         Func<ThemePreference, ThemeApplyResult> applyTheme,
         LanguagePreference currentLanguage,
-        Func<LanguagePreference, LanguageApplyResult> applyLanguage)
+        Func<LanguagePreference, LanguageApplyResult> applyLanguage,
+        bool shutdownCleanupEnabled,
+        Func<bool, SettingsSaveResult> applyShutdownCleanup)
     {
         InitializeComponent();
 
@@ -62,6 +66,8 @@ public partial class SettingsWindow : Window
         _apply = apply ?? throw new ArgumentNullException(nameof(apply));
         _applyTheme = applyTheme ?? throw new ArgumentNullException(nameof(applyTheme));
         _applyLanguage = applyLanguage ?? throw new ArgumentNullException(nameof(applyLanguage));
+        _applyShutdownCleanup = applyShutdownCleanup
+            ?? throw new ArgumentNullException(nameof(applyShutdownCleanup));
         _applyStorage = applyStorage ?? throw new ArgumentNullException(nameof(applyStorage));
         _startupService = startupService ?? throw new ArgumentNullException(nameof(startupService));
         _appliedTheme = currentTheme;
@@ -72,6 +78,9 @@ public partial class SettingsWindow : Window
 
         ManualGestureBox.Text = saved.DisplayText;
         SelectSearchTextCheckBox.IsChecked = selectSearchTextOnActivate;
+        _initializingShutdownCleanup = true;
+        ShutdownCleanupCheckBox.IsChecked = shutdownCleanupEnabled;
+        _initializingShutdownCleanup = false;
 
         StoragePathBox.Text = dataDirectory;
         StoragePathBox.ToolTip = dataDirectory;
@@ -212,6 +221,39 @@ public partial class SettingsWindow : Window
         ThemeSelector.SelectedItem = ThemeSelector.Items
             .OfType<ThemeOption>()
             .FirstOrDefault(option => option.Mode == _appliedTheme);
+    }
+
+    private void OnShutdownCleanupChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initializingShutdownCleanup || _busy || _storageBusy)
+        {
+            return;
+        }
+
+        var requested = ShutdownCleanupCheckBox.IsChecked == true;
+        SettingsSaveResult result;
+
+        try
+        {
+            result = _applyShutdownCleanup(requested);
+        }
+        catch (Exception ex)
+        {
+            result = new SettingsSaveResult(
+                false,
+                L.Format("Settings.ShutdownCleanup.SaveFailed", ex.Message));
+        }
+
+        if (!result.Success)
+        {
+            _initializingShutdownCleanup = true;
+            ShutdownCleanupCheckBox.IsChecked = !requested;
+            _initializingShutdownCleanup = false;
+            SetError(result.Error ?? L.Get("Settings.Warning.ReadOnly"));
+            return;
+        }
+
+        ClearError();
     }
 
     private void OnStartupOptionChanged(object sender, RoutedEventArgs e)
@@ -624,6 +666,7 @@ public partial class SettingsWindow : Window
         ApplyManualButton.IsEnabled = enabled;
         RestoreDefaultButton.IsEnabled = enabled;
         SelectSearchTextCheckBox.IsEnabled = enabled;
+        ShutdownCleanupCheckBox.IsEnabled = enabled;
         StartupCheckBox.IsEnabled = enabled && !_startupBusy;
         ThemeSelector.IsEnabled = enabled;
         StorageChangeButton.IsEnabled = enabled && _storageChangeAllowed;

@@ -68,10 +68,8 @@ public sealed class SingleInstanceGuard : IDisposable
     {
         while (!_cancellation.IsCancellationRequested)
         {
-            if (!_showEvent.WaitOne(200))
-            {
-                continue;
-            }
+            // 阻塞等待跨进程事件，避免后台线程每 200ms 空转唤醒一次。
+            _showEvent.WaitOne();
 
             if (_cancellation.IsCancellationRequested)
             {

@@ -39,4 +39,9 @@ public sealed class AppSettings
     /// 界面语言。Mode 为空表示用户尚未选择，首次启动时显示语言选择窗口。
     /// </summary>
     public LanguageSettings Language { get; set; } = new();
+
+    /// <summary>
+    /// 关机/重启时自动清理无标签且未收藏的历史。缺失时默认关闭。
+    /// </summary>
+    public ShutdownCleanupSettings ShutdownCleanup { get; set; } = new();
 }

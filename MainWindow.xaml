@@ -28,35 +28,136 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- ============ 标题区 ============ -->
-        <Grid Grid.Row="0" Margin="2,0,2,16">
+        <!-- ============ 标题区：品牌展示 / 关于开发者信息 ============ -->
+        <Grid Grid.Row="0" Margin="2,0,2,12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource AccentBrush}">
-                <TextBlock Text="&#xE77F;"
-                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           FontSize="16"
-                           Foreground="{DynamicResource AccentForegroundBrush}"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center" />
+            <Border x:Name="BrandArea"
+                    Grid.Column="0"
+                    Height="68"
+                    CornerRadius="8"
+                    Cursor="Hand"
+                    PreviewMouseLeftButtonUp="OnBrandAreaClick"
+                    AutomationProperties.AutomationId="BrandArea"
+                    AutomationProperties.Name="{loc:Loc Main.BrandAutomation}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource ItemHoverBrush}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+
+                <Grid Margin="4,4,4,4">
+                    <!-- 默认状态：保留原有 Logo、名称和副标题 -->
+                    <Grid x:Name="BrandDefaultPanel">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource AccentBrush}">
+                                <TextBlock Text="&#xE77F;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="16"
+                                           Foreground="{DynamicResource AccentForegroundBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+
+                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="ClipAssist"
+                                           FontSize="17"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{loc:Loc Main.Subtitle}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 关于状态：与默认状态占用同一块布局，切换时不会推动下方控件 -->
+                    <Grid x:Name="BrandAboutPanel"
+                          Opacity="0"
+                          Visibility="Collapsed"
+                          IsHitTestVisible="False"
+                          VerticalAlignment="Center"
+                          ClipToBounds="True">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <TextBlock Text="ClipAssist"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{loc:Loc Main.BrandDeveloper}"
+                                           FontSize="9.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="10,0,0,1"
+                                           VerticalAlignment="Bottom" />
+                            </StackPanel>
+
+                            <TextBlock Grid.Column="1"
+                                       Text="v0.2.1"
+                                       FontSize="9.5"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="10,0,0,0" />
+                        </Grid>
+
+                        <Grid Grid.Row="1" Margin="0,2,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button Click="OnGitHubLinkClick"
+                                    Style="{StaticResource BrandLinkButtonStyle}"
+                                    Padding="1,2"
+                                    FontSize="14"
+                                    ToolTip="https://github.com/Sharkin-Tao/ClipAssist"
+                                    AutomationProperties.AutomationId="GitHubLink"
+                                    AutomationProperties.Name="{loc:Loc Main.GitHubAutomation}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="15"
+                                          Height="15"
+                                          Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+                                    <TextBlock Text="Sharkin-Tao / ClipAssist"
+                                               Margin="2,0,0,0"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <TextBlock Grid.Column="1"
+                                       Text="Copy Less. Find Faster."
+                                       FontSize="14"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="3,0,0,0"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Grid>
+                </Grid>
             </Border>
 
-            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                <TextBlock Text="ClipAssist"
-                           FontSize="17"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock Text="{loc:Loc Main.Subtitle}"
-                           FontSize="11"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           Margin="0,2,0,0" />
-            </StackPanel>
-
-            <StackPanel Grid.Column="2"
+            <StackPanel Grid.Column="1"
                         Orientation="Horizontal"
                         VerticalAlignment="Center"
                         Margin="12,0,0,0">

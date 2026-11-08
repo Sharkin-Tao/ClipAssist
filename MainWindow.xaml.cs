@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using ClipAssist.Models;
 using ClipAssist.ViewModels;
@@ -47,6 +49,10 @@ public partial class MainWindow : Window
     private ClipboardEntry? _contextEntry;
     private bool _historyViewDetached;
     private double _historyScrollOffset;
+    private bool _brandShowingAbout;
+    private int _brandAnimationVersion;
+    private static readonly TimeSpan BrandTransitionDuration = TimeSpan.FromMilliseconds(160);
+    private const string GitHubProjectUrl = "https://github.com/Sharkin-Tao/ClipAssist";
 
     public MainWindow()
     {
@@ -776,6 +782,101 @@ public partial class MainWindow : Window
     private void OnFloatingModeClick(object sender, RoutedEventArgs e)
     {
         FloatingModeRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// 品牌区是一个纯视图交互：点击切换 Logo/名称与开发者信息，不参与业务状态。
+    /// 两个面板占用同一块布局，切换只改变透明度和可见性，因此不会推动搜索栏和历史列表。
+    /// </summary>
+    private void OnBrandAreaClick(object sender, MouseButtonEventArgs e)
+    {
+        // GitHub 按钮自己处理点击；这里再兜底一次，避免链接点击冒泡后误切换品牌状态。
+        if (IsInsideButton(e.OriginalSource as DependencyObject))
+        {
+            return;
+        }
+
+        _brandShowingAbout = !_brandShowingAbout;
+        AnimateBrandState(_brandShowingAbout);
+        e.Handled = true;
+    }
+
+    private void OnGitHubLinkClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = GitHubProjectUrl,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception)
+        {
+            // 系统没有可用浏览器时静默失败，不打断剪贴板主流程，也不弹出额外窗口。
+        }
+    }
+
+    private void AnimateBrandState(bool showAbout)
+    {
+        var version = ++_brandAnimationVersion;
+        AnimateBrandPanel(BrandDefaultPanel, !showAbout, version);
+        AnimateBrandPanel(BrandAboutPanel, showAbout, version);
+    }
+
+    private void AnimateBrandPanel(FrameworkElement panel, bool visible, int version)
+    {
+        // 目标面板需要先进入可视树才能播放入场动画；非目标面板在动画结束后折叠。
+        if (visible)
+        {
+            panel.Visibility = Visibility.Visible;
+        }
+
+        // 先切换命中测试，保证动画过程中只有目标状态可以被点击。
+        panel.IsHitTestVisible = visible;
+
+        var animation = new DoubleAnimation
+        {
+            From = panel.Opacity,
+            To = visible ? 1 : 0,
+            Duration = BrandTransitionDuration,
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.HoldEnd,
+        };
+
+        animation.Completed += (_, _) =>
+        {
+            // 快速连续点击时旧动画可能稍后才结束；只让最后一次动画复位属性。
+            if (version != _brandAnimationVersion)
+            {
+                return;
+            }
+
+            panel.BeginAnimation(OpacityProperty, null);
+            panel.Opacity = visible ? 1 : 0;
+            panel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        };
+
+        panel.BeginAnimation(OpacityProperty, animation);
+    }
+
+    private static bool IsInsideButton(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is Button)
+            {
+                return true;
+            }
+
+            source = source is Visual
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+
+        return false;
     }
 
     /// <summary>

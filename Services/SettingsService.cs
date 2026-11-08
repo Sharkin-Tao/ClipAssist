@@ -259,6 +259,37 @@ public sealed class SettingsService
         return result;
     }
 
+    /// <summary>
+    /// 只保存关机清理开关；失败时恢复旧值。
+    /// </summary>
+    public SettingsSaveResult SaveShutdownCleanup(bool enabled)
+    {
+        if (!_canPersist)
+        {
+            return new SettingsSaveResult(false, L.Get("Settings.Warning.ReadOnly"));
+        }
+
+        var cleanup = _settings.ShutdownCleanup ??= new ShutdownCleanupSettings();
+        if (!_needsSave && cleanup.Enabled == enabled)
+        {
+            return new SettingsSaveResult(true, null);
+        }
+
+        var previous = cleanup.Enabled;
+        cleanup.Enabled = enabled;
+
+        var result = _store.Save(_settings);
+        if (!result.Success)
+        {
+            cleanup.Enabled = previous;
+            _needsSave = true;
+            return result;
+        }
+
+        _needsSave = false;
+        return result;
+    }
+
     private SettingsLoadResult CreateDefault(bool created)
     {
         _settings = new AppSettings();
