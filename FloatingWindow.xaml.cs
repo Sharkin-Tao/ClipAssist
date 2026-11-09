@@ -1,9 +1,13 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
+using ClipAssist.Localization;
 using ClipAssist.Models;
 using ClipAssist.Services;
 using ClipAssist.ViewModels;
@@ -32,6 +36,7 @@ public partial class FloatingWindow : Window
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        SizeChanged += OnSizeChanged;
         SourceInitialized += OnSourceInitialized;
         StateChanged += OnStateChanged;
         IsVisibleChanged += OnVisibilityChanged;
@@ -202,6 +207,7 @@ public partial class FloatingWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        UpdateVisibleTagSlots();
         FocusSearchBox();
     }
 
@@ -261,6 +267,154 @@ public partial class FloatingWindow : Window
         if (DataContext is FloatingViewModel viewModel)
         {
             viewModel.SetActive(IsVisible);
+            if (IsVisible)
+            {
+                UpdateVisibleTagSlots();
+            }
+        }
+    }
+
+    private void OnTagFilterClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TagFilterItem filter } &&
+            DataContext is FloatingViewModel viewModel)
+        {
+            viewModel.ToggleTagFilter(filter);
+        }
+    }
+
+    private void OnFavoriteFilterClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is FloatingViewModel viewModel)
+        {
+            viewModel.ToggleFavoriteFilter();
+        }
+    }
+
+    /// <summary>
+    /// 动态生成浮窗历史记录的右键标签菜单。只列标签名称和颜色圆点，
+    /// 避免复用主窗口的完整标签对话框；收藏仍由原有收藏机制处理。
+    /// </summary>
+    private void OnHistoryListContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var menu = FloatingHistoryContextMenu;
+        if (menu is null || DataContext is not FloatingViewModel viewModel)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        var entry = FindHistoryEntryAtPoint();
+        if (entry is null)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        menu.Items.Clear();
+
+        var clearItem = new MenuItem
+        {
+            Header = L.Get("Tag.NoTag"),
+            IsEnabled = entry.Tags.Count > 0,
+        };
+        AutomationProperties.SetName(clearItem, L.Get("Tag.NoTag"));
+        clearItem.Click += (_, _) => viewModel.ClearEntryTag(entry);
+        menu.Items.Add(clearItem);
+
+        if (viewModel.Tags.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+        }
+
+        foreach (var tag in viewModel.Tags)
+        {
+            var dot = new Ellipse
+            {
+                Width = 9,
+                Height = 9,
+                Fill = tag.ColorBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+
+            var header = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+            };
+            header.Children.Add(dot);
+            header.Children.Add(new TextBlock
+            {
+                Text = tag.Name,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+
+            var tagItem = new MenuItem
+            {
+                Header = header,
+                IsCheckable = true,
+                IsChecked = entry.Tags.Any(item => item.Id == tag.Id),
+            };
+            AutomationProperties.SetName(tagItem, tag.Name);
+            tagItem.Click += (_, _) => viewModel.SetEntryTag(entry, tag);
+            menu.Items.Add(tagItem);
+        }
+    }
+
+    private ClipboardEntry? FindHistoryEntryAtPoint()
+    {
+        // 右键的 OriginalSource 可能是 TextBlock 内部的 Run（不是 Visual），
+        // 不能直接用 VisualTreeHelper 向上遍历；改用列表项的实际矩形命中。
+        var point = Mouse.GetPosition(HistoryList);
+        if (point.X < 0 || point.Y < 0 ||
+            point.X > HistoryList.ActualWidth || point.Y > HistoryList.ActualHeight)
+        {
+            return null;
+        }
+
+        for (var index = 0; index < HistoryList.Items.Count; index++)
+        {
+            if (HistoryList.ItemContainerGenerator.ContainerFromIndex(index) is not ListBoxItem item ||
+                item.DataContext is not ClipboardEntry entry)
+            {
+                continue;
+            }
+
+            var topLeft = item.TranslatePoint(new Point(0, 0), HistoryList);
+            if (new Rect(topLeft, item.RenderSize).Contains(point))
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 根据标题栏宽度计算左侧能容纳多少个 18px 标签圆点。
+    /// 收藏入口保留在搜索条，标签只占标题栏左侧；中央拖动条和右侧关闭按钮优先保留。
+    /// </summary>
+    private void UpdateVisibleTagSlots()
+    {
+        if (DataContext is not FloatingViewModel viewModel)
+        {
+            return;
+        }
+
+        var width = ActualWidth > 0 ? ActualWidth : Width;
+        const double leftMargin = 8;
+        const double dragHandleHalf = 12;
+        const double gapBeforeDragHandle = 10;
+        var available = width / 2 - dragHandleHalf - gapBeforeDragHandle - leftMargin;
+        var slots = Math.Clamp((int)(available / 20), 1, 8);
+        viewModel.SetVisibleTagLimit(slots);
+    }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged)
+        {
+            UpdateVisibleTagSlots();
         }
     }
 

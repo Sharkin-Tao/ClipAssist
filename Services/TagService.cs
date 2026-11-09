@@ -28,6 +28,9 @@ public sealed class TagService
 
     public ReadOnlyObservableCollection<ClipboardTag> Tags { get; }
 
+    /// <summary>标签定义新增、修改或删除后触发；用于主窗口和浮窗同步标签入口。</summary>
+    public event EventHandler? Changed;
+
     public string? Load()
     {
         var result = _storage.Load();
@@ -107,6 +110,7 @@ public sealed class TagService
         }
 
         _tags.Add(tag);
+        Changed?.Invoke(this, EventArgs.Empty);
         return new TagCreationResult(tag, null);
     }
 
@@ -169,6 +173,7 @@ public sealed class TagService
         tag.IconKey = normalizedIcon;
         tag.ColorHex = normalizedColor;
         _history.NotifyTagsChanged();
+        Changed?.Invoke(this, EventArgs.Empty);
         return new TagCreationResult(tag, null);
     }
 
@@ -201,6 +206,7 @@ public sealed class TagService
             _history.NotifyTagsChanged();
         }
 
+        Changed?.Invoke(this, EventArgs.Empty);
         return null;
     }
 

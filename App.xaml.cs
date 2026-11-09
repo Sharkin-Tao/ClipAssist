@@ -20,6 +20,7 @@ public partial class App : Application
 {
     private ClipboardService? _clipboardService;
     private ClipboardHistory? _history;
+    private TagService? _tagService;
     private HistoryPersistence? _persistence;
     private HotkeyManager? _hotkeyManager;
     private TrayService? _tray;
@@ -177,6 +178,7 @@ public partial class App : Application
         _history = history;
         var tagStorage = new TagStorage(location.Directory);
         var tagService = new TagService(tagStorage, history);
+        _tagService = tagService;
         var tagWarning = tagService.Load();
         var persistence = new HistoryPersistence(storage, history, tagService.Find);
         var loadWarning = persistence.Load();
@@ -242,8 +244,8 @@ public partial class App : Application
 
         var hotkeyService = new HotkeyService();
         _hotkeyManager = new HotkeyManager(hotkeyService, _settingsService);
-        // 全局快捷键只负责唤起紧凑浮窗，不改变主窗口的显示状态。
-        _hotkeyManager.Pressed += (_, _) => OpenFloatingWindow();
+        // 全局快捷键切换紧凑浮窗：显示时再按一次隐藏，不改变主窗口的显示状态。
+        _hotkeyManager.Pressed += (_, _) => ToggleFloatingWindow();
 
         HotkeyInitializeResult hotkeyResult;
         try
@@ -320,6 +322,21 @@ public partial class App : Application
     }
 
     /// <summary>
+    /// 全局快捷键切换浮窗：已显示时隐藏，隐藏/未创建时显示。
+    /// 不销毁窗口，避免重复创建、丢失尺寸和搜索状态。
+    /// </summary>
+    private void ToggleFloatingWindow()
+    {
+        if (_floatingWindow is { IsVisible: true } visible)
+        {
+            visible.Hide();
+            return;
+        }
+
+        OpenFloatingWindow();
+    }
+
+    /// <summary>
     /// 打开或激活浮窗。同一时间只保留一个浮窗实例；关闭后引用清空，可再次创建。
     /// </summary>
     private void OpenFloatingWindow()
@@ -331,7 +348,7 @@ public partial class App : Application
 
         // 浮窗通常只在按快捷键/托盘入口时使用；延迟创建可避免从不打开浮窗的
         // 托盘常驻场景提前分配第二个 CollectionView 及其事件订阅。
-        _floatingViewModel ??= new FloatingViewModel(_history);
+        _floatingViewModel ??= new FloatingViewModel(_history, _tagService);
 
         if (_floatingWindow is { IsLoaded: true } existing)
         {

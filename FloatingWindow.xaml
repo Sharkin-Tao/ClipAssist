@@ -69,6 +69,41 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 顶部标签/收藏圆形筛选入口：固定 18×18，避免占用搜索框和拖动区域。 -->
+        <Style x:Key="FloatingFilterButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Root"
+                                Background="Transparent"
+                                CornerRadius="9">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root"
+                                        Property="Background"
+                                        Value="{DynamicResource DividerBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root"
+                                        Property="Background"
+                                        Value="{DynamicResource AccentHoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -92,6 +127,46 @@
                         AutomationProperties.AutomationId="FloatingTitleBarDragHandle"
                         AutomationProperties.Name="{loc:Loc Floating.DragAutomation}" />
             </Border>
+
+            <!-- 标签快捷入口放在标题栏左侧，与关闭按钮同一行；
+                 只占用左侧可用宽度，不覆盖中央拖动条和右侧关闭按钮。 -->
+            <StackPanel x:Name="TagFilterBar"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Margin="8,0,0,0">
+                <ItemsControl ItemsSource="{Binding VisibleTagFilters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource FloatingFilterButtonStyle}"
+                                    Click="OnTagFilterClick"
+                                    ToolTip="{Binding Name}"
+                                    AutomationProperties.AutomationId="{Binding AutomationId}"
+                                    AutomationProperties.Name="{Binding Name}">
+                                <Grid Width="18" Height="18">
+                                    <Ellipse Width="11"
+                                             Height="11"
+                                             Fill="{Binding ColorBrush}" />
+                                    <Ellipse Width="17"
+                                             Height="17"
+                                             Stroke="{DynamicResource DividerBrush}"
+                                             StrokeThickness="1" />
+                                    <Ellipse Width="17"
+                                             Height="17"
+                                             Stroke="{DynamicResource AccentBrush}"
+                                             StrokeThickness="1.6"
+                                             Visibility="{Binding IsSelected,
+                                                                  Converter={StaticResource BooleanToVisibility}}" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
 
             <Button x:Name="CloseButton"
                     HorizontalAlignment="Right"
@@ -124,42 +199,78 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="&#xE721;"
-                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                               FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center" />
+                    <!-- 收藏入口留在搜索条左侧，位置与原来一致。 -->
+                    <Button x:Name="FavoriteFilterButton"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource FloatingFilterButtonStyle}"
+                            Click="OnFavoriteFilterClick"
+                            ToolTip="{loc:Loc Tag.Favorites}"
+                            AutomationProperties.AutomationId="FloatingFavoriteFilter"
+                            AutomationProperties.Name="{loc:Loc Tag.Favorites}">
+                        <Grid Width="18" Height="18">
+                            <Ellipse Width="17"
+                                     Height="17"
+                                     Fill="{DynamicResource FavoriteMarkerBrush}" />
+                            <TextBlock Text="&#xE734;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="9"
+                                       Foreground="White"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                            <Ellipse Width="17"
+                                     Height="17"
+                                     Stroke="{DynamicResource AccentBrush}"
+                                     StrokeThickness="1.6"
+                                     Visibility="{Binding IsFavoriteFilterSelected,
+                                                          Converter={StaticResource BooleanToVisibility}}" />
+                        </Grid>
+                    </Button>
 
-                    <Grid Grid.Column="1" Margin="6,0,0,0">
-                        <TextBox x:Name="SearchBox"
-                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource ThemeTextBoxStyle}"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 Padding="0"
-                                 FontSize="12"
-                                 VerticalContentAlignment="Center"
-                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                 CaretBrush="{DynamicResource TextPrimaryBrush}"
-                                 AutomationProperties.AutomationId="FloatingSearchBox"
-                                 AutomationProperties.Name="{loc:Loc Floating.SearchAutomation}" />
+                    <Grid Grid.Column="1" Margin="5,0,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                        <TextBlock Text="{loc:Loc Floating.SearchPlaceholder}"
+                        <TextBlock Text="&#xE721;"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                    FontSize="12"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center"
-                                   IsHitTestVisible="False">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SearchText}" Value="">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                                   VerticalAlignment="Center" />
+
+                        <Grid Grid.Column="1" Margin="5,0,0,0">
+                            <TextBox x:Name="SearchBox"
+                                     MinWidth="60"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource ThemeTextBoxStyle}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Padding="0"
+                                     FontSize="12"
+                                     VerticalContentAlignment="Center"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     CaretBrush="{DynamicResource TextPrimaryBrush}"
+                                     AutomationProperties.AutomationId="FloatingSearchBox"
+                                     AutomationProperties.Name="{loc:Loc Floating.SearchAutomation}" />
+
+                            <TextBlock Text="{loc:Loc Floating.SearchPlaceholder}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SearchText}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
                     </Grid>
 
                     <Button x:Name="ExpandButton"
@@ -203,7 +314,15 @@
                              PreviewMouseMove="OnHistoryListPreviewMouseMove"
                              PreviewMouseLeftButtonUp="OnHistoryListPreviewMouseLeftButtonUp"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ContextMenuOpening="OnHistoryListContextMenuOpening"
                              AutomationProperties.AutomationId="FloatingHistoryList">
+                        <!-- 右键标签菜单在 code-behind 中按当前标签动态生成，避免复制主窗口的复杂对话框。 -->
+                        <ListBox.ContextMenu>
+                            <ContextMenu x:Name="FloatingHistoryContextMenu"
+                                         MinWidth="140"
+                                         Padding="4" />
+                        </ListBox.ContextMenu>
+
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem"
                                    BasedOn="{StaticResource HistoryItemStyle}">
