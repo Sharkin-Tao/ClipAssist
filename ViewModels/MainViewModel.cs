@@ -37,6 +37,11 @@ public sealed class MainViewModel : ObservableObject
     private bool _bulkUpdateInProgress;
     private bool _isViewActive = true;
 
+    // 过滤条件（搜索词/标签页）变化后需要让集合视图重新筛选一次；
+    // 其它历史变更（新增、置顶、移动、删除）由 ObservableCollection 自行通知，
+    // 无需对整个视图做 Reset。
+    private bool _filterDirty = true;
+
     public MainViewModel(
         ClipboardHistory history,
         ClipboardService clipboardService,
@@ -170,6 +175,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 // 搜索条件变化后旧选择可能被隐藏；无论单选还是多选都清空，
                 // 防止多选里残留看不见的旧记录被批量删除。
+                _filterDirty = true;
                 ClearSelection();
                 OnPropertyChanged(nameof(CanReorder));
                 OnPropertyChanged(nameof(IsSearchActive));
@@ -236,6 +242,7 @@ public sealed class MainViewModel : ObservableObject
         }
 
         _selectedTagFilter = filter;
+        _filterDirty = true;
         ClearSelection();
         RefreshView();
     }
@@ -354,6 +361,7 @@ public sealed class MainViewModel : ObservableObject
         }
 
         _selectedTagFilter = target;
+        _filterDirty = true;
     }
 
     public string SelectionModeButtonText =>
@@ -467,10 +475,18 @@ public sealed class MainViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(entries);
 
-        var current = entries
-            .Where(entry => _history.Entries.Contains(entry))
-            .Distinct()
-            .ToList();
+        // 用集合做一次存在性判断：原先对每个选中项都调用 Entries.Contains，
+        // 全选 500 条时是 O(n²) 的引用比较。
+        var known = new HashSet<ClipboardEntry>(_history.Entries);
+        var seen = new HashSet<ClipboardEntry>();
+        var current = new List<ClipboardEntry>();
+        foreach (var entry in entries)
+        {
+            if (known.Contains(entry) && seen.Add(entry))
+            {
+                current.Add(entry);
+            }
+        }
 
         if (_selectedEntries.SequenceEqual(current))
         {
@@ -521,8 +537,14 @@ public sealed class MainViewModel : ObservableObject
 
     private void PruneSelection()
     {
+        if (_selectedEntries.Count == 0)
+        {
+            return;
+        }
+
+        var known = new HashSet<ClipboardEntry>(_history.Entries);
         var stale = _selectedEntries
-            .Where(entry => !_history.Entries.Contains(entry))
+            .Where(entry => !known.Contains(entry))
             .ToList();
 
         foreach (var entry in stale)
@@ -538,7 +560,15 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
-        Items.Refresh();
+        // 过滤条件没有变化、且当前没有启用任何过滤时，视图内容与顺序完全由
+        // 集合本身决定，ObservableCollection 的通知已经足够；此时再调用
+        // Items.Refresh() 会让 ListView 整体 Reset 并重建容器，纯属浪费。
+        var filterActive = IsTagFilterActive || IsSearchActive;
+        if (_filterDirty || filterActive)
+        {
+            Items.Refresh();
+            _filterDirty = false;
+        }
 
         // 一次遍历统计总数/置顶/收藏；可见数直接取已过滤视图，
         // 避免在每次历史变更时对 500 条记录重复执行三遍筛选。
@@ -559,7 +589,7 @@ public sealed class MainViewModel : ObservableObject
             }
         }
 
-        var visible = Items.Cast<ClipboardEntry>().Count();
+        var visible = filterActive ? Items.Cast<ClipboardEntry>().Count() : total;
         var tagFiltered = _selectedTagFilter is { Kind: not TagFilterKind.All };
         var filtered = !string.IsNullOrWhiteSpace(_searchText) || tagFiltered;
 

@@ -711,17 +711,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        var entries = viewModel.VisibleEntries;
         var wasSyncing = _syncingSelection;
         _syncingSelection = true;
 
         try
         {
-            HistoryList.SelectedItems.Clear();
-            foreach (var entry in entries)
-            {
-                HistoryList.SelectedItems.Add(entry);
-            }
+            // ListBox.SelectAll 在当前视图（已过滤）上一次性完成选择；
+            // 原先逐条 Add 在 500 条时是 O(n²) 的容器/选中集合操作。
+            HistoryList.SelectAll();
         }
         finally
         {

@@ -85,18 +85,6 @@ public sealed class LocalizationService : INotifyPropertyChanged
         LanguageChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>
-    /// Used only by tests to exercise a clean first-run state without depending
-    /// on the machine's UI culture.
-    /// </summary>
-    public void ResetForTests(LanguagePreference language)
-    {
-        _currentLanguage = language;
-        _initialized = false;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
-        LanguageChanged?.Invoke(this, EventArgs.Empty);
-    }
-
     private static LanguagePreference Other(LanguagePreference language) =>
         language == LanguagePreference.English
             ? LanguagePreference.ChineseSimplified

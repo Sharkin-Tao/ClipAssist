@@ -184,15 +184,21 @@ public sealed class ClipboardService : IDisposable
         {
             try
             {
-                if (!Clipboard.ContainsText())
+                // 只打开一次剪贴板：先前的 ContainsText() + GetText() 会各自
+                // 触发一次 OLE 打开，等于每次复制多付一次跨进程往返。
+                var data = Clipboard.GetDataObject();
+                if (data is null)
                 {
                     return null;
                 }
 
-                var text = Clipboard.GetText(TextDataFormat.UnicodeText);
-                if (string.IsNullOrEmpty(text))
+                var text = data.GetDataPresent(DataFormats.UnicodeText)
+                    ? data.GetData(DataFormats.UnicodeText) as string
+                    : null;
+
+                if (string.IsNullOrEmpty(text) && data.GetDataPresent(DataFormats.Text))
                 {
-                    text = Clipboard.GetText(TextDataFormat.Text);
+                    text = data.GetData(DataFormats.Text) as string;
                 }
 
                 return string.IsNullOrEmpty(text) ? null : text;
