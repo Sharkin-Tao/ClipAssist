@@ -19,6 +19,7 @@ ClipAssist is under active development. Features and behavior may change as the 
 - **Drag-to-Copy** — Manually drag text from the floating window to compatible external applications to copy or transfer it.
 - **Chinese and English Interface** — Choose the interface language on first launch or switch it at any time in Settings.
 - **Tray Mode** — Keep clipboard monitoring, shortcuts, and persistence running while the main window is in the tray.
+- **Optional Tray Icon** — Hide the system tray icon in Settings while keeping the app running in the background; relaunch ClipAssist to bring the main window back.
 - **Global Keyboard Shortcuts** — Access clipboard features using keyboard shortcuts.
 
 ## Download

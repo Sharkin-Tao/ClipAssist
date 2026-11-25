@@ -98,6 +98,12 @@ public static class SettingsValidator
             changed = true;
         }
 
+        if (settings.Tray is null)
+        {
+            settings.Tray = new TraySettings();
+            changed = true;
+        }
+
         if (settings.Language is null)
         {
             settings.Language = new LanguageSettings();

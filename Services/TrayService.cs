@@ -137,6 +137,23 @@ public sealed class TrayService : IDisposable
         _notifyIcon.Text = text.Length <= 63 ? text : text[..63];
     }
 
+    /// <summary>当前图标是否显示在通知区域。</summary>
+    public bool IsIconVisible => !_disposed && _notifyIcon.Visible;
+
+    /// <summary>
+    /// 显示或隐藏通知区域图标。只切换 NotifyIcon.Visible，不销毁实例，
+    /// 因此菜单、事件和图标资源都保留，反复切换不会创建重复图标。
+    /// </summary>
+    public void SetIconVisible(bool visible)
+    {
+        if (_disposed || _notifyIcon.Visible == visible)
+        {
+            return;
+        }
+
+        _notifyIcon.Visible = visible;
+    }
+
     public void ShowBalloon(string title, string text)
     {
         _notifyIcon.BalloonTipTitle = title;

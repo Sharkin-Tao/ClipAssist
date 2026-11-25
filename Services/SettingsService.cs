@@ -290,6 +290,37 @@ public sealed class SettingsService
         return result;
     }
 
+    /// <summary>
+    /// 只保存托盘图标隐藏开关；失败时恢复旧值。
+    /// </summary>
+    public SettingsSaveResult SaveTrayIconHidden(bool hidden)
+    {
+        if (!_canPersist)
+        {
+            return new SettingsSaveResult(false, L.Get("Settings.Warning.ReadOnly"));
+        }
+
+        var tray = _settings.Tray ??= new TraySettings();
+        if (!_needsSave && tray.HideIcon == hidden)
+        {
+            return new SettingsSaveResult(true, null);
+        }
+
+        var previous = tray.HideIcon;
+        tray.HideIcon = hidden;
+
+        var result = _store.Save(_settings);
+        if (!result.Success)
+        {
+            tray.HideIcon = previous;
+            _needsSave = true;
+            return result;
+        }
+
+        _needsSave = false;
+        return result;
+    }
+
     private SettingsLoadResult CreateDefault(bool created)
     {
         _settings = new AppSettings();

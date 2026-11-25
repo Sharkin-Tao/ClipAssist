@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:ClipAssist.Localization"
         Title="{loc:Loc Settings.Title}"
-        Width="{StaticResource MainWindowDefaultWidth}"
-        Height="{StaticResource MainWindowDefaultHeight}"
+        Width="{StaticResource SettingsWindowDefaultWidth}"
+        Height="{StaticResource SettingsWindowDefaultHeight}"
         MinWidth="640"
         MinHeight="480"
         ResizeMode="NoResize"
@@ -112,6 +112,27 @@
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Visibility="Collapsed" />
+
+                    <Border Height="1"
+                            Margin="0,10,0,0"
+                            Background="{DynamicResource DividerBrush}" />
+
+                    <CheckBox x:Name="HideTrayIconCheckBox"
+                              Margin="0,8,0,0"
+                              FontSize="12"
+                              Style="{StaticResource ThemeCheckBoxStyle}"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
+                              Checked="OnHideTrayIconChanged"
+                              Unchecked="OnHideTrayIconChanged"
+                              AutomationProperties.AutomationId="HideTrayIcon"
+                              AutomationProperties.Name="{loc:Loc Settings.HideTrayIcon}">
+                        <TextBlock Text="{loc:Loc Settings.HideTrayIcon}" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <TextBlock Text="{loc:Loc Settings.HideTrayIconDescription}"
+                               Margin="0,5,0,0"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
             </Border>
 
@@ -289,7 +310,8 @@
                                    FontSize="11"
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
-                    </StackPanel>
+
+                        </StackPanel>
                 </Border>
         </Grid>
 

@@ -24,6 +24,7 @@ public partial class App : Application
     private HistoryPersistence? _persistence;
     private HotkeyManager? _hotkeyManager;
     private TrayService? _tray;
+    private bool _trayIconHidden;
     private SingleInstanceGuard? _singleInstance;
     private CrossModeGuard? _crossModeGuard;
     private MainWindow? _window;
@@ -261,6 +262,10 @@ public partial class App : Application
 
         UpdateHotkeyPresentation();
 
+        // 托盘图标是否隐藏必须等快捷键初始化完成后再应用：没有快捷键时隐藏图标
+        // 会让用户失去重新打开程序的入口。
+        ApplySavedTrayVisibility(viewModel, hotkeyResult);
+
         if (hotkeyResult.Warning is not null)
         {
             viewModel.ShowNotice(JoinNotices(hotkeyResult.Warning, dataDirectoryNotice) ?? string.Empty);
@@ -452,7 +457,9 @@ public partial class App : Application
             LocalizationService.Instance.CurrentLanguage,
             ApplyLanguageFromSettingsWindow,
             _settingsService?.Current.ShutdownCleanup?.Enabled ?? false,
-            ApplyShutdownCleanupFromSettingsWindow)
+            ApplyShutdownCleanupFromSettingsWindow,
+            _settingsService?.Current.Tray?.HideIcon ?? false,
+            ApplyTrayIconFromSettingsWindow)
         {
             Owner = ownerWindow,
         };
@@ -695,6 +702,99 @@ public partial class App : Application
             : L.Format("App.TrayTooltipHotkey", gesture.Value.DisplayText));
     }
 
+    /// <summary>
+    /// 启动时恢复“隐藏托盘图标”的已保存状态。只有在全局快捷键已经生效时才隐藏，
+    /// 否则保留图标并提示，避免程序启动后没有任何可见入口。
+    /// </summary>
+    private void ApplySavedTrayVisibility(MainViewModel viewModel, HotkeyInitializeResult hotkeyResult)
+    {
+        if (_tray is null || _settingsService?.Current.Tray?.HideIcon != true)
+        {
+            return;
+        }
+
+        if (hotkeyResult.EffectiveGesture is null)
+        {
+            viewModel.ShowNotice(L.Get("App.TrayKeptVisible"));
+            return;
+        }
+
+        try
+        {
+            _tray.SetIconVisible(false);
+            _trayIconHidden = true;
+        }
+        catch (Exception ex)
+        {
+            viewModel.ShowNotice(L.Format("Settings.Tray.Failed", ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// 设置窗口切换托盘图标。先验证“隐藏后仍有入口”，再切换图标，最后写盘；
+    /// 写盘失败时把图标恢复到切换前的状态，保持界面、运行状态和配置文件一致。
+    /// </summary>
+    private SettingsSaveResult ApplyTrayIconFromSettingsWindow(bool hidden)
+    {
+        if (_settingsService is null)
+        {
+            return new SettingsSaveResult(false, L.Get("Settings.Warning.ReadOnly"));
+        }
+
+        if (_tray is null)
+        {
+            return new SettingsSaveResult(false, L.Get("Settings.Tray.Unavailable"));
+        }
+
+        // 没有可用的全局快捷键时不允许隐藏：否则关闭主窗口后用户无法唤回。
+        if (hidden && _hotkeyManager?.EffectiveGesture is null)
+        {
+            return new SettingsSaveResult(false, L.Get("Settings.Tray.NeedHotkey"));
+        }
+
+        var wasHidden = _trayIconHidden;
+
+        try
+        {
+            _tray.SetIconVisible(!hidden);
+            _trayIconHidden = hidden;
+        }
+        catch (Exception ex)
+        {
+            _trayIconHidden = wasHidden;
+            return new SettingsSaveResult(false, L.Format("Settings.Tray.Failed", ex.Message));
+        }
+
+        var save = _settingsService.SaveTrayIconHidden(hidden);
+        if (!save.Success)
+        {
+            try
+            {
+                _tray.SetIconVisible(!wasHidden);
+                _trayIconHidden = wasHidden;
+            }
+            catch (Exception)
+            {
+                // 回滚图标失败时以保存结果为准，下一次启动会重新应用配置文件。
+            }
+
+            return save;
+        }
+
+        _viewModel?.ShowNotice(hidden
+            ? FormatTrayHiddenNotice()
+            : L.Get("Settings.HideTrayIcon.Restored"));
+        return save;
+    }
+
+    private string FormatTrayHiddenNotice()
+    {
+        var gesture = _hotkeyManager?.EffectiveGesture?.DisplayText;
+        return string.IsNullOrEmpty(gesture)
+            ? L.Get("App.TrayHiddenNoticeNoHotkey")
+            : L.Format("App.TrayHiddenNotice", gesture);
+    }
+
     /// <summary>第二个实例请求显示窗口（后台线程 → UI 线程）。</summary>
     private void OnExternalShowRequested(object? sender, EventArgs e)
     {
@@ -763,6 +863,12 @@ public partial class App : Application
 
         e.Cancel = true;
         _window?.Hide();
+
+        // 图标已隐藏时没有气泡tip可显示，提示改由设置窗口和重新启动保证。
+        if (_trayIconHidden)
+        {
+            return;
+        }
 
         var gesture = _hotkeyManager?.EffectiveGesture?.DisplayText;
         var hint = string.IsNullOrEmpty(gesture)

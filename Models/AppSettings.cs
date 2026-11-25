@@ -44,4 +44,9 @@ public sealed class AppSettings
     /// 关机/重启时自动清理无标签且未收藏的历史。缺失时默认关闭。
     /// </summary>
     public ShutdownCleanupSettings ShutdownCleanup { get; set; } = new();
+
+    /// <summary>
+    /// 系统托盘图标偏好。缺失时默认显示图标。
+    /// </summary>
+    public TraySettings Tray { get; set; } = new();
 }

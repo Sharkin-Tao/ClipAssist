@@ -20,6 +20,7 @@ public partial class SettingsWindow : Window
     private readonly Func<ThemePreference, ThemeApplyResult> _applyTheme;
     private readonly Func<LanguagePreference, LanguageApplyResult> _applyLanguage;
     private readonly Func<bool, SettingsSaveResult> _applyShutdownCleanup;
+    private readonly Func<bool, SettingsSaveResult> _applyTrayIcon;
     private readonly Func<string, Task<StorageMigrationResult>> _applyStorage;
     private readonly StartupService _startupService;
     private readonly HotkeyGesture _saved;
@@ -37,6 +38,7 @@ public partial class SettingsWindow : Window
     private bool _initializingLanguage;
     private bool _initializingStartup;
     private bool _initializingShutdownCleanup;
+    private bool _initializingTrayIcon;
     private bool _startupBusy;
 
     public bool StorageChanged { get; private set; }
@@ -56,7 +58,9 @@ public partial class SettingsWindow : Window
         LanguagePreference currentLanguage,
         Func<LanguagePreference, LanguageApplyResult> applyLanguage,
         bool shutdownCleanupEnabled,
-        Func<bool, SettingsSaveResult> applyShutdownCleanup)
+        Func<bool, SettingsSaveResult> applyShutdownCleanup,
+        bool hideTrayIcon,
+        Func<bool, SettingsSaveResult> applyTrayIcon)
     {
         InitializeComponent();
 
@@ -68,6 +72,8 @@ public partial class SettingsWindow : Window
         _applyLanguage = applyLanguage ?? throw new ArgumentNullException(nameof(applyLanguage));
         _applyShutdownCleanup = applyShutdownCleanup
             ?? throw new ArgumentNullException(nameof(applyShutdownCleanup));
+        _applyTrayIcon = applyTrayIcon
+            ?? throw new ArgumentNullException(nameof(applyTrayIcon));
         _applyStorage = applyStorage ?? throw new ArgumentNullException(nameof(applyStorage));
         _startupService = startupService ?? throw new ArgumentNullException(nameof(startupService));
         _appliedTheme = currentTheme;
@@ -81,6 +87,10 @@ public partial class SettingsWindow : Window
         _initializingShutdownCleanup = true;
         ShutdownCleanupCheckBox.IsChecked = shutdownCleanupEnabled;
         _initializingShutdownCleanup = false;
+
+        _initializingTrayIcon = true;
+        HideTrayIconCheckBox.IsChecked = hideTrayIcon;
+        _initializingTrayIcon = false;
 
         StoragePathBox.Text = dataDirectory;
         StoragePathBox.ToolTip = dataDirectory;
@@ -249,6 +259,39 @@ public partial class SettingsWindow : Window
             _initializingShutdownCleanup = true;
             ShutdownCleanupCheckBox.IsChecked = !requested;
             _initializingShutdownCleanup = false;
+            SetError(result.Error ?? L.Get("Settings.Warning.ReadOnly"));
+            return;
+        }
+
+        ClearError();
+    }
+
+    private void OnHideTrayIconChanged(object sender, RoutedEventArgs e)
+    {
+        if (_initializingTrayIcon || _busy || _storageBusy)
+        {
+            return;
+        }
+
+        var requested = HideTrayIconCheckBox.IsChecked == true;
+        SettingsSaveResult result;
+
+        try
+        {
+            result = _applyTrayIcon(requested);
+        }
+        catch (Exception ex)
+        {
+            result = new SettingsSaveResult(
+                false,
+                L.Format("Settings.HideTrayIcon.SaveFailed", ex.Message));
+        }
+
+        if (!result.Success)
+        {
+            _initializingTrayIcon = true;
+            HideTrayIconCheckBox.IsChecked = !requested;
+            _initializingTrayIcon = false;
             SetError(result.Error ?? L.Get("Settings.Warning.ReadOnly"));
             return;
         }
@@ -667,6 +710,7 @@ public partial class SettingsWindow : Window
         RestoreDefaultButton.IsEnabled = enabled;
         SelectSearchTextCheckBox.IsEnabled = enabled;
         ShutdownCleanupCheckBox.IsEnabled = enabled;
+        HideTrayIconCheckBox.IsEnabled = enabled;
         StartupCheckBox.IsEnabled = enabled && !_startupBusy;
         ThemeSelector.IsEnabled = enabled;
         StorageChangeButton.IsEnabled = enabled && _storageChangeAllowed;

@@ -892,6 +892,57 @@ void TestSettingsStore()
         "非正窗口尺寸被清空",
         negativeWindow.Changed && negativeWindow.Settings.Window is null);
 
+    // 托盘图标隐藏设置：默认可见、可持久化、同值不重复写盘、可恢复。
+    var trayPath = Path.Combine(directory, "tray.json");
+    var trayService = new SettingsService(new SettingsStore(trayPath));
+    var trayDefault = trayService.Load();
+    Check(
+        "托盘图标默认可见",
+        trayDefault.Settings.Tray is not null && !trayDefault.Settings.Tray.HideIcon);
+
+    Check("保存隐藏托盘图标", trayService.SaveTrayIconHidden(true).Success);
+    var trayReloaded = new SettingsService(new SettingsStore(trayPath)).Load();
+    Check(
+        "重启后保持隐藏托盘图标",
+        trayReloaded.Settings.Tray?.HideIcon == true,
+        $"hideIcon={trayReloaded.Settings.Tray?.HideIcon}");
+
+    var trayWriteTime = File.GetLastWriteTimeUtc(trayPath);
+    Thread.Sleep(100);
+    Check("重复保存相同托盘设置", trayService.SaveTrayIconHidden(true).Success);
+    Check(
+        "相同托盘设置不重复写盘",
+        File.GetLastWriteTimeUtc(trayPath) == trayWriteTime,
+        $"before={trayWriteTime:O} after={File.GetLastWriteTimeUtc(trayPath):O}");
+
+    Check("恢复显示托盘图标", trayService.SaveTrayIconHidden(false).Success);
+    Check(
+        "恢复后重启不再隐藏",
+        new SettingsService(new SettingsStore(trayPath)).Load().Settings.Tray?.HideIcon == false);
+
+    var trayNormalized = SettingsValidator.Normalize(new AppSettings { Tray = null! });
+    Check(
+        "校验器补齐托盘设置",
+        trayNormalized.Changed && trayNormalized.Settings.Tray is not null);
+
+    using (var trayDocument = JsonDocument.Parse(
+        """
+        {
+          "schemaVersion": 3,
+          "tray": { "hideIcon": "yes" }
+        }
+        """))
+    {
+        var trayMigration = SettingsMigrator.Migrate(trayDocument.RootElement);
+        Check(
+            "非法托盘设置被移除并提示",
+            trayMigration.Settings is not null
+                && trayMigration.Settings.Tray is not null
+                && !trayMigration.Settings.Tray.HideIcon
+                && trayMigration.Warning is not null,
+            trayMigration.Warning ?? "(null)");
+    }
+
     // 相同位置重复保存不应再次写盘。
     var duplicatePath = Path.Combine(directory, "duplicate.json");
     var duplicateService = new SettingsService(new SettingsStore(duplicatePath));

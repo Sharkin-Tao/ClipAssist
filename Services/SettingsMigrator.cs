@@ -138,6 +138,27 @@ public static class SettingsMigrator
                 warnings.Add(L.Get("Settings.Warning.ShutdownCleanupInvalid"));
             }
 
+            var hasTray = root.TryGetProperty("tray", out var trayElement);
+
+            if (hasTray &&
+                trayElement.ValueKind is not JsonValueKind.Object and not JsonValueKind.Null)
+            {
+                sanitizedNode ??= JsonNode.Parse(root.GetRawText())!.AsObject();
+                sanitizedNode.Remove("tray");
+                sanitized = true;
+                warnings.Add(L.Get("Settings.Warning.TrayInvalid"));
+            }
+            else if (hasTray &&
+                trayElement.ValueKind == JsonValueKind.Object &&
+                trayElement.TryGetProperty("hideIcon", out var hideIconElement) &&
+                hideIconElement.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
+            {
+                sanitizedNode ??= JsonNode.Parse(root.GetRawText())!.AsObject();
+                sanitizedNode.Remove("tray");
+                sanitized = true;
+                warnings.Add(L.Get("Settings.Warning.TrayInvalid"));
+            }
+
             if (sanitizedNode is not null)
             {
                 rootForDeserialize = JsonSerializer.SerializeToElement(
