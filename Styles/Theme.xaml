@@ -589,8 +589,15 @@
 
     <!-- ============================================================
          滚动条：所有 ScrollBar 共用同一套视觉规则，垂直/水平只调整
-         方向和尺寸。轨道复用窗口背景色，滑块复用次要文字色并降低透明度，
+         方向和尺寸。轨道保持透明（点击翻页仍由透明 RepeatButton 承接），
+         只绘制居中的 8px 胶囊滑块，滑块颜色复用次要文字色，
          由 ThemeService 替换颜色字典自动切换浅色/深色。
+
+         注意：滑块不能再用 Margin 缩小。滑块所在的 Thumb 槽位会被 Track
+         沿交叉轴拉伸，Margin 会在轨道很短时把滑块压成细线；这里改为
+         滑块本身固定 8px 并居中，Thumb 槽位保持整条可拖动区域。
+         滑块长度（沿轨道方向）完全由 Track 按 viewport/extent 计算，
+         不做额外的最小长度限制：限制只会让滑块在首尾位置溢出轨道。
          ============================================================ -->
     <Style x:Key="ScrollBarPageButtonStyle" TargetType="{x:Type RepeatButton}">
         <Setter Property="Focusable" Value="False" />
@@ -604,25 +611,61 @@
         </Setter>
     </Style>
 
+    <!-- 垂直滑块：胶囊宽度固定 8，水平居中；悬停/拖动只提高不透明度。 -->
     <Style x:Key="ScrollBarThumbStyle" TargetType="{x:Type Thumb}">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Thumb}">
-                    <Border x:Name="ThumbBorder"
-                            Background="{DynamicResource TextSecondaryBrush}"
-                            CornerRadius="4"
-                            Opacity="0.55"
-                            SnapsToDevicePixels="True" />
+                    <Grid Background="Transparent">
+                        <Border x:Name="ThumbBorder"
+                                Width="8"
+                                HorizontalAlignment="Center"
+                                Background="{DynamicResource TextSecondaryBrush}"
+                                CornerRadius="4"
+                                Opacity="0.45"
+                                SnapsToDevicePixels="True" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.72" />
+                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.68" />
                         </Trigger>
                         <Trigger Property="IsDragging" Value="True">
-                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.85" />
+                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.82" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.30" />
+                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.22" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 水平滑块：胶囊高度固定 8，垂直居中。 -->
+    <Style x:Key="ScrollBarHorizontalThumbStyle" TargetType="{x:Type Thumb}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Thumb}">
+                    <Grid Background="Transparent">
+                        <Border x:Name="ThumbBorder"
+                                Height="8"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource TextSecondaryBrush}"
+                                CornerRadius="4"
+                                Opacity="0.45"
+                                SnapsToDevicePixels="True" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.68" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.82" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="ThumbBorder" Property="Opacity" Value="0.22" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -631,10 +674,8 @@
     </Style>
 
     <ControlTemplate x:Key="VerticalScrollBarTemplate" TargetType="{x:Type ScrollBar}">
-        <Border Background="{DynamicResource WindowBackgroundBrush}"
-                CornerRadius="4"
-                Margin="0,2"
-                SnapsToDevicePixels="True">
+        <Grid Background="Transparent"
+              SnapsToDevicePixels="True">
             <Track x:Name="PART_Track"
                    IsDirectionReversed="True"
                    Orientation="Vertical">
@@ -644,8 +685,6 @@
                 </Track.DecreaseRepeatButton>
                 <Track.Thumb>
                     <Thumb Style="{StaticResource ScrollBarThumbStyle}"
-                           Margin="2"
-                           MinHeight="24"
                            Cursor="SizeNS" />
                 </Track.Thumb>
                 <Track.IncreaseRepeatButton>
@@ -653,14 +692,12 @@
                                   Style="{StaticResource ScrollBarPageButtonStyle}" />
                 </Track.IncreaseRepeatButton>
             </Track>
-        </Border>
+        </Grid>
     </ControlTemplate>
 
     <ControlTemplate x:Key="HorizontalScrollBarTemplate" TargetType="{x:Type ScrollBar}">
-        <Border Background="{DynamicResource WindowBackgroundBrush}"
-                CornerRadius="4"
-                Margin="2,0"
-                SnapsToDevicePixels="True">
+        <Grid Background="Transparent"
+              SnapsToDevicePixels="True">
             <Track x:Name="PART_Track"
                    IsDirectionReversed="False"
                    Orientation="Horizontal">
@@ -669,9 +706,7 @@
                                   Style="{StaticResource ScrollBarPageButtonStyle}" />
                 </Track.DecreaseRepeatButton>
                 <Track.Thumb>
-                    <Thumb Style="{StaticResource ScrollBarThumbStyle}"
-                           Margin="2"
-                           MinWidth="24"
+                    <Thumb Style="{StaticResource ScrollBarHorizontalThumbStyle}"
                            Cursor="SizeWE" />
                 </Track.Thumb>
                 <Track.IncreaseRepeatButton>
@@ -679,7 +714,7 @@
                                   Style="{StaticResource ScrollBarPageButtonStyle}" />
                 </Track.IncreaseRepeatButton>
             </Track>
-        </Border>
+        </Grid>
     </ControlTemplate>
 
     <Style TargetType="{x:Type ScrollBar}">

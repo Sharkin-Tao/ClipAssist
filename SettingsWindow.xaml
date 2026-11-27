@@ -240,12 +240,16 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
+                            <!-- 路径通常比输入框宽：这里不用 Auto 横向滚动条。
+                                 单行 TextBox 内部画出 17px 滚动条会把文字挤到顶部，
+                                 改为 Hidden（仍可用键盘/光标滚动），并用工具提示给出完整路径。 -->
                             <TextBox x:Name="StoragePathBox"
                                      Height="32"
                                      Padding="8,0"
                                      VerticalContentAlignment="Center"
                                      IsReadOnly="True"
-                                     HorizontalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Hidden"
+                                     ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                      Style="{StaticResource ThemeTextBoxStyle}"
                                      Background="{DynamicResource SurfaceBrush}"
                                      Foreground="{DynamicResource TextPrimaryBrush}"
