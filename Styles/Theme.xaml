@@ -1,19 +1,15 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:ClipAssist.Controls">
 
     <!-- ============================================================
-         全局字体：优先使用 Windows 11 的 Segoe UI Variable，
-         缺失时回退到 Segoe UI / 微软雅黑。
-         颜色不在这里定义：浅色/深色分别放在 ThemeColors.*.xaml，
-         由 ThemeService 在运行时替换。
-         ============================================================ -->
+         鍏ㄥ眬瀛椾綋锛氫紭鍏堜娇鐢?Windows 11 鐨?Segoe UI Variable锛?         缂哄け鏃跺洖閫€鍒?Segoe UI / 寰蒋闆呴粦銆?         棰滆壊涓嶅湪杩欓噷瀹氫箟锛氭祬鑹?娣辫壊鍒嗗埆鏀惧湪 ThemeColors.*.xaml锛?         鐢?ThemeService 鍦ㄨ繍琛屾椂鏇挎崲銆?         ============================================================ -->
     <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
 
-    <!-- 这些 Style 本身不随主题替换，所以 XAML 里对它们的引用仍用 StaticResource；
-         只有颜色和画刷使用 DynamicResource，运行时替换颜色字典即可立即生效。 -->
+    <!-- 杩欎簺 Style 鏈韩涓嶉殢涓婚鏇挎崲锛屾墍浠?XAML 閲屽瀹冧滑鐨勫紩鐢ㄤ粛鐢?StaticResource锛?         鍙湁棰滆壊鍜岀敾鍒蜂娇鐢?DynamicResource锛岃繍琛屾椂鏇挎崲棰滆壊瀛楀吀鍗冲彲绔嬪嵆鐢熸晥銆?-->
 
     <!-- ============================================================
-         主按钮：强调色填充（“复制”）
+         涓绘寜閽細寮鸿皟鑹插～鍏咃紙鈥滃鍒垛€濓級
          ============================================================ -->
     <Style x:Key="PrimaryButtonStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
@@ -51,7 +47,7 @@
     </Style>
 
     <!-- ============================================================
-         破坏性操作按钮：透明底、危险色文字（“清空历史”）
+         鐮村潖鎬ф搷浣滄寜閽細閫忔槑搴曘€佸嵄闄╄壊鏂囧瓧锛堚€滄竻绌哄巻鍙测€濓級
          ============================================================ -->
     <Style x:Key="DangerButtonStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
@@ -89,7 +85,7 @@
     </Style>
 
     <!-- ============================================================
-         次要按钮：透明底、边框（“设置”“取消”“恢复默认”）
+         娆¤鎸夐挳锛氶€忔槑搴曘€佽竟妗嗭紙鈥滆缃€濃€滃彇娑堚€濃€滄仮澶嶉粯璁も€濓級
          ============================================================ -->
     <Style x:Key="SecondaryButtonStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
@@ -130,8 +126,7 @@
     </Style>
 
     <!-- ============================================================
-         品牌区 GitHub 链接：无按钮外框，仅图标 + 文本，悬停时轻微底色。
-         ============================================================ -->
+         鍝佺墝鍖?GitHub 閾炬帴锛氭棤鎸夐挳澶栨锛屼粎鍥炬爣 + 鏂囨湰锛屾偓鍋滄椂杞诲井搴曡壊銆?         ============================================================ -->
     <Style x:Key="BrandLinkButtonStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         <Setter Property="Background" Value="Transparent" />
@@ -166,8 +161,7 @@
     </Style>
 
     <!-- ============================================================
-         标签栏 chip：胶囊形，选中态用强调色，未选中保持低干扰。
-         ============================================================ -->
+         鏍囩鏍?chip锛氳兌鍥婂舰锛岄€変腑鎬佺敤寮鸿皟鑹诧紝鏈€変腑淇濇寔浣庡共鎵般€?         ============================================================ -->
     <Style x:Key="TagChipButtonStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
@@ -213,7 +207,7 @@
         </Setter>
     </Style>
 
-    <!-- 标签栏“+”按钮：与 chip 相同的胶囊形和高度，固定为正方形图标按钮。 -->
+    <!-- 鏍囩鏍忊€?鈥濇寜閽細涓?chip 鐩稿悓鐨勮兌鍥婂舰鍜岄珮搴︼紝鍥哄畾涓烘鏂瑰舰鍥炬爣鎸夐挳銆?-->
     <Style x:Key="TagAddButtonStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
@@ -253,7 +247,7 @@
     </Style>
 
     <!-- ============================================================
-         快捷键录入框：看起来像输入框，实际用 Button 承载键盘焦点
+         蹇嵎閿綍鍏ユ锛氱湅璧锋潵鍍忚緭鍏ユ锛屽疄闄呯敤 Button 鎵胯浇閿洏鐒︾偣
          ============================================================ -->
     <Style x:Key="HotkeyCaptureButtonStyle" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -289,9 +283,8 @@
     </Style>
 
     <!-- ============================================================
-         历史列表：去掉默认的方框边框和蓝色选中块，
-         换成圆角、悬停、选中的主题色。
-         ============================================================ -->
+         鍘嗗彶鍒楄〃锛氬幓鎺夐粯璁ょ殑鏂规杈规鍜岃摑鑹查€変腑鍧楋紝
+         鎹㈡垚鍦嗚銆佹偓鍋溿€侀€変腑鐨勪富棰樿壊銆?         ============================================================ -->
     <Style x:Key="HistoryListBoxStyle" TargetType="ListBox">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -329,9 +322,7 @@
     </Style>
 
     <!-- ============================================================
-         右键菜单：轻量复用主题色，不引入第三方菜单库。
-         只定义本应用需要的外观；WPF 仍负责弹出、关闭和键盘导航。
-         ============================================================ -->
+         鍙抽敭鑿滃崟锛氳交閲忓鐢ㄤ富棰樿壊锛屼笉寮曞叆绗笁鏂硅彍鍗曞簱銆?         鍙畾涔夋湰搴旂敤闇€瑕佺殑澶栬锛沇PF 浠嶈礋璐ｅ脊鍑恒€佸叧闂拰閿洏瀵艰埅銆?         ============================================================ -->
     <Style TargetType="ContextMenu">
         <Setter Property="Background" Value="{DynamicResource PopupBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource PopupBorderBrush}" />
@@ -382,9 +373,7 @@
     </Style>
 
     <!-- ============================================================
-         文本框：只统一主题色和选区；默认模板保留 WPF 的输入、
-         撤销、右键菜单等原生行为。
-         ============================================================ -->
+         鏂囨湰妗嗭細鍙粺涓€涓婚鑹插拰閫夊尯锛涢粯璁ゆā鏉夸繚鐣?WPF 鐨勮緭鍏ャ€?         鎾ら攢銆佸彸閿彍鍗曠瓑鍘熺敓琛屼负銆?         ============================================================ -->
     <Style x:Key="ThemeTextBoxStyle" TargetType="TextBox">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -395,8 +384,7 @@
     </Style>
 
     <!-- ============================================================
-         复选框：默认 WPF 勾选块在深色下不可见，使用轻量自定义模板。
-         ============================================================ -->
+         澶嶉€夋锛氶粯璁?WPF 鍕鹃€夊潡鍦ㄦ繁鑹蹭笅涓嶅彲瑙侊紝浣跨敤杞婚噺鑷畾涔夋ā鏉裤€?         ============================================================ -->
     <Style x:Key="ThemeCheckBoxStyle" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -452,9 +440,7 @@
     </Style>
 
     <!-- ============================================================
-         下拉框：默认模板的弹出层是系统浅色，这里做最小主题化，
-         保留非可编辑 ComboBox 的键盘和 UIA 行为。
-         ============================================================ -->
+         涓嬫媺妗嗭細榛樿妯℃澘鐨勫脊鍑哄眰鏄郴缁熸祬鑹诧紝杩欓噷鍋氭渶灏忎富棰樺寲锛?         淇濈暀闈炲彲缂栬緫 ComboBox 鐨勯敭鐩樺拰 UIA 琛屼负銆?         ============================================================ -->
     <Style x:Key="ThemeComboBoxItemStyle" TargetType="ComboBoxItem">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
@@ -578,7 +564,7 @@
         </Setter>
     </Style>
 
-    <!-- 原生 ToolTip 默认白底，在深色窗口上会刺眼；只改颜色，不改模板。 -->
+    <!-- 鍘熺敓 ToolTip 榛樿鐧藉簳锛屽湪娣辫壊绐楀彛涓婁細鍒虹溂锛涘彧鏀归鑹诧紝涓嶆敼妯℃澘銆?-->
     <Style TargetType="ToolTip">
         <Setter Property="Background" Value="{DynamicResource ToolTipBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -588,17 +574,11 @@
     </Style>
 
     <!-- ============================================================
-         滚动条：所有 ScrollBar 共用同一套视觉规则，垂直/水平只调整
-         方向和尺寸。轨道保持透明（点击翻页仍由透明 RepeatButton 承接），
-         只绘制居中的 8px 胶囊滑块，滑块颜色复用次要文字色，
-         由 ThemeService 替换颜色字典自动切换浅色/深色。
-
-         注意：滑块不能再用 Margin 缩小。滑块所在的 Thumb 槽位会被 Track
-         沿交叉轴拉伸，Margin 会在轨道很短时把滑块压成细线；这里改为
-         滑块本身固定 8px 并居中，Thumb 槽位保持整条可拖动区域。
-         滑块长度（沿轨道方向）完全由 Track 按 viewport/extent 计算，
-         不做额外的最小长度限制：限制只会让滑块在首尾位置溢出轨道。
-         ============================================================ -->
+         婊氬姩鏉★細鎵€鏈?ScrollBar 鍏辩敤鍚屼竴濂楄瑙夎鍒欙紝鍨傜洿/姘村钩鍙皟鏁?         鏂瑰悜鍜屽昂瀵搞€傝建閬撲繚鎸侀€忔槑锛堢偣鍑荤炕椤典粛鐢遍€忔槑 RepeatButton 鎵挎帴锛夛紝
+         鍙粯鍒跺眳涓殑 8px 鑳跺泭婊戝潡锛屾粦鍧楅鑹插鐢ㄦ瑕佹枃瀛楄壊锛?         鐢?ThemeService 鏇挎崲棰滆壊瀛楀吀鑷姩鍒囨崲娴呰壊/娣辫壊銆?
+         娉ㄦ剰锛氭粦鍧椾笉鑳藉啀鐢?Margin 缂╁皬銆傛粦鍧楁墍鍦ㄧ殑 Thumb 妲戒綅浼氳 Track
+         娌夸氦鍙夎酱鎷変几锛孧argin 浼氬湪杞ㄩ亾寰堢煭鏃舵妸婊戝潡鍘嬫垚缁嗙嚎锛涜繖閲屾敼涓?         婊戝潡鏈韩鍥哄畾 8px 骞跺眳涓紝Thumb 妲戒綅淇濇寔鏁存潯鍙嫋鍔ㄥ尯鍩熴€?         婊戝潡闀垮害锛堟部杞ㄩ亾鏂瑰悜锛夌敱鑷畾涔夌殑 MinThumbTrack 璁＄畻锛?         max(20 DIP, 瑙嗗彛姣斾緥 脳 杞ㄩ亾闀垮害)锛屼綅缃寜鈥滃彲鐢ㄨ绋嬧€濇槧灏勶紝
+         鍥犳鍐呭鍐嶅婊戝潡涔熶笉浼氱缉鎴愬嚑涓儚绱狅紝棣栧熬涔熶笉浼氭孩鍑鸿建閬撱€?         ============================================================ -->
     <Style x:Key="ScrollBarPageButtonStyle" TargetType="{x:Type RepeatButton}">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -611,7 +591,7 @@
         </Setter>
     </Style>
 
-    <!-- 垂直滑块：胶囊宽度固定 8，水平居中；悬停/拖动只提高不透明度。 -->
+    <!-- 鍨傜洿婊戝潡锛氳兌鍥婂搴﹀浐瀹?8锛屾按骞冲眳涓紱鎮仠/鎷栧姩鍙彁楂樹笉閫忔槑搴︺€?-->
     <Style x:Key="ScrollBarThumbStyle" TargetType="{x:Type Thumb}">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
@@ -642,7 +622,7 @@
         </Setter>
     </Style>
 
-    <!-- 水平滑块：胶囊高度固定 8，垂直居中。 -->
+    <!-- 姘村钩婊戝潡锛氳兌鍥婇珮搴﹀浐瀹?8锛屽瀭鐩村眳涓€?-->
     <Style x:Key="ScrollBarHorizontalThumbStyle" TargetType="{x:Type Thumb}">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
@@ -676,44 +656,46 @@
     <ControlTemplate x:Key="VerticalScrollBarTemplate" TargetType="{x:Type ScrollBar}">
         <Grid Background="Transparent"
               SnapsToDevicePixels="True">
-            <Track x:Name="PART_Track"
-                   IsDirectionReversed="True"
-                   Orientation="Vertical">
-                <Track.DecreaseRepeatButton>
+            <controls:MinThumbTrack x:Name="PART_Track"
+                                    MinThumbLength="20"
+                                    IsDirectionReversed="True"
+                                    Orientation="Vertical">
+                <controls:MinThumbTrack.DecreaseRepeatButton>
                     <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}"
                                   Style="{StaticResource ScrollBarPageButtonStyle}" />
-                </Track.DecreaseRepeatButton>
-                <Track.Thumb>
+                </controls:MinThumbTrack.DecreaseRepeatButton>
+                <controls:MinThumbTrack.Thumb>
                     <Thumb Style="{StaticResource ScrollBarThumbStyle}"
                            Cursor="SizeNS" />
-                </Track.Thumb>
-                <Track.IncreaseRepeatButton>
+                </controls:MinThumbTrack.Thumb>
+                <controls:MinThumbTrack.IncreaseRepeatButton>
                     <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}"
                                   Style="{StaticResource ScrollBarPageButtonStyle}" />
-                </Track.IncreaseRepeatButton>
-            </Track>
+                </controls:MinThumbTrack.IncreaseRepeatButton>
+            </controls:MinThumbTrack>
         </Grid>
     </ControlTemplate>
 
     <ControlTemplate x:Key="HorizontalScrollBarTemplate" TargetType="{x:Type ScrollBar}">
         <Grid Background="Transparent"
               SnapsToDevicePixels="True">
-            <Track x:Name="PART_Track"
-                   IsDirectionReversed="False"
-                   Orientation="Horizontal">
-                <Track.DecreaseRepeatButton>
+            <controls:MinThumbTrack x:Name="PART_Track"
+                                    MinThumbLength="20"
+                                    IsDirectionReversed="False"
+                                    Orientation="Horizontal">
+                <controls:MinThumbTrack.DecreaseRepeatButton>
                     <RepeatButton Command="{x:Static ScrollBar.PageLeftCommand}"
                                   Style="{StaticResource ScrollBarPageButtonStyle}" />
-                </Track.DecreaseRepeatButton>
-                <Track.Thumb>
+                </controls:MinThumbTrack.DecreaseRepeatButton>
+                <controls:MinThumbTrack.Thumb>
                     <Thumb Style="{StaticResource ScrollBarHorizontalThumbStyle}"
                            Cursor="SizeWE" />
-                </Track.Thumb>
-                <Track.IncreaseRepeatButton>
+                </controls:MinThumbTrack.Thumb>
+                <controls:MinThumbTrack.IncreaseRepeatButton>
                     <RepeatButton Command="{x:Static ScrollBar.PageRightCommand}"
                                   Style="{StaticResource ScrollBarPageButtonStyle}" />
-                </Track.IncreaseRepeatButton>
-            </Track>
+                </controls:MinThumbTrack.IncreaseRepeatButton>
+            </controls:MinThumbTrack>
         </Grid>
     </ControlTemplate>
 
@@ -721,7 +703,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
-        <!-- 保留原生 ScrollBar 对触控/触控笔的抑制设置，避免改变拖动和轻扫行为。 -->
+        <!-- 淇濈暀鍘熺敓 ScrollBar 瀵硅Е鎺?瑙︽帶绗旂殑鎶戝埗璁剧疆锛岄伩鍏嶆敼鍙樻嫋鍔ㄥ拰杞绘壂琛屼负銆?-->
         <Setter Property="Stylus.IsPressAndHoldEnabled" Value="False" />
         <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
         <Setter Property="Template" Value="{StaticResource VerticalScrollBarTemplate}" />
