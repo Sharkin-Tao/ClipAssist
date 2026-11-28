@@ -10,6 +10,7 @@ using ClipAssist.Models;
 using ClipAssist.ViewModels;
 using ClipAssist.Views;
 using ClipAssist.Localization;
+using ClipAssist.Infrastructure;
 
 namespace ClipAssist;
 
@@ -57,6 +58,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ListReorderAnimator.Attach(HistoryList);
         PreviewKeyDown += OnPreviewKeyDown;
         DataContextChanged += OnDataContextChanged;
         IsVisibleChanged += OnWindowVisibilityChanged;

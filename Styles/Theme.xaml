@@ -310,11 +310,11 @@
                                               VerticalAlignment="Center" />
                         </Border>
 
-                        <!-- 当前剪贴板记录：只描上、右、下三边，左侧留给标签竖条。
+                        <!-- 当前剪贴板记录：完整四边描边，与卡片圆角贴合。
                              单独一层叠在内容之上，不参与布局，也不吃点击。 -->
                         <Border x:Name="CurrentEdge"
                                 CornerRadius="5"
-                                BorderThickness="0,1.2,1.2,1.2"
+                                BorderThickness="1.2"
                                 BorderBrush="{DynamicResource CurrentClipboardBorderBrush}"
                                 Opacity="0"
                                 IsHitTestVisible="False"
@@ -329,27 +329,6 @@
                         </Trigger>
                         <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                             <Setter TargetName="CurrentEdge" Property="Opacity" Value="1" />
-                            <DataTrigger.EnterActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="CurrentEdge"
-                                                         Storyboard.TargetProperty="Opacity"
-                                                         From="0"
-                                                         To="1"
-                                                         Duration="0:0:0.16" />
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </DataTrigger.EnterActions>
-                            <DataTrigger.ExitActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="CurrentEdge"
-                                                         Storyboard.TargetProperty="Opacity"
-                                                         To="0"
-                                                         Duration="0:0:0.16" />
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </DataTrigger.ExitActions>
                         </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -363,30 +342,84 @@
          固定 16px 宽，动画只走透明度，不改变行高与布局。
          注意：不能在 Style 里给 RenderTransform 设值再做缩放动画——那个
          ScaleTransform 会被冻结（immutable），运行时抛 XamlParseException。 -->
-    <Style x:Key="CopyFeedbackGlyphStyle" TargetType="TextBlock">
+    <!-- 复制图标与成功对勾叠在同一格里，用透明度交叉淡化：
+         普通状态只显示复制图标；复制成功后对勾 140ms 淡入、复制图标同步淡出，
+         约 800ms 后状态复位，两者再以同样时长淡回。动画只作用于 Opacity，
+         不改变布局，也不会出现图标瞬间跳变。 -->
+    <Style x:Key="CopyGlyphStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Width" Value="16" />
         <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Text" Value="&#xE8C8;" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Opacity" Value="0.45" />
         <Style.Triggers>
             <DataTrigger Binding="{Binding CopySucceeded}" Value="True">
-                <Setter Property="Text" Value="&#xE73E;" />
-                <Setter Property="Foreground" Value="{DynamicResource CopySuccessBrush}" />
+                <Setter Property="Opacity" Value="0" />
+                <DataTrigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                             From="0.45"
+                                             To="0"
+                                             Duration="0:0:0.14"
+                                             FillBehavior="Stop" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.EnterActions>
+                <DataTrigger.ExitActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                             From="0"
+                                             To="0.45"
+                                             Duration="0:0:0.14"
+                                             FillBehavior="Stop" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.ExitActions>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="CheckGlyphStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Width" Value="16" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Text" Value="&#xE73E;" />
+        <Setter Property="Foreground" Value="{DynamicResource CopySuccessBrush}" />
+        <Setter Property="Opacity" Value="0" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding CopySucceeded}" Value="True">
                 <Setter Property="Opacity" Value="1" />
                 <DataTrigger.EnterActions>
                     <BeginStoryboard>
                         <Storyboard>
                             <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                             From="0.4"
+                                             From="0"
                                              To="1"
-                                             Duration="0:0:0.14" />
+                                             Duration="0:0:0.14"
+                                             FillBehavior="Stop" />
                         </Storyboard>
                     </BeginStoryboard>
                 </DataTrigger.EnterActions>
+                <DataTrigger.ExitActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                             From="1"
+                                             To="0"
+                                             Duration="0:0:0.14"
+                                             FillBehavior="Stop" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.ExitActions>
             </DataTrigger>
         </Style.Triggers>
     </Style>

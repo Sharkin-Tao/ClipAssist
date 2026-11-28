@@ -393,8 +393,12 @@
                                                    FontSize="10"
                                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                                    VerticalAlignment="Center" />
-                                        <TextBlock Style="{StaticResource CopyFeedbackGlyphStyle}"
-                                                   Margin="5,0,0,0" />
+                                        <Grid Width="16"
+                                              Margin="5,0,0,0"
+                                              VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource CopyGlyphStyle}" />
+                                            <TextBlock Style="{StaticResource CheckGlyphStyle}" />
+                                        </Grid>
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>

@@ -36,6 +36,7 @@ public partial class FloatingWindow : Window
     public FloatingWindow()
     {
         InitializeComponent();
+        ListReorderAnimator.Attach(HistoryList);
         Loaded += OnLoaded;
         SizeChanged += OnSizeChanged;
         SourceInitialized += OnSourceInitialized;
