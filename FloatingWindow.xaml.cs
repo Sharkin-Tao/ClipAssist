@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using ClipAssist.Infrastructure;
 using ClipAssist.Localization;
 using ClipAssist.Models;
 using ClipAssist.Services;
@@ -220,6 +221,10 @@ public partial class FloatingWindow : Window
     {
         _windowSource = PresentationSource.FromVisual(this) as HwndSource;
         _windowSource?.AddHook(OnWindowMessage);
+
+        // 浮窗是 WindowStyle=None 的自绘边框，默认是直角；
+        // 交给 DWM 裁剪成与主窗口一致的圆角，避免自绘圆角的黑边和锯齿。
+        WindowCornerHelper.ApplyRoundedCorners(this);
     }
 
     private IntPtr OnWindowMessage(
