@@ -705,6 +705,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        // 同一个按钮承担“全选当前”和“取消全选”两种动作：
+        // 当前视图已经全选时再点一次就是取消。
+        if (viewModel.AreAllVisibleSelected)
+        {
+            ClearListSelection();
+            viewModel.ClearSelection();
+            return;
+        }
+
         // 绑定刚切换时 ListBox 可能还没进入 Multiple；此时不能改 SelectedItems。
         if (HistoryList.SelectionMode != SelectionMode.Multiple)
         {
@@ -726,17 +735,6 @@ public partial class MainWindow : Window
         }
 
         viewModel.UpdateSelectedEntries(HistoryList.SelectedItems.OfType<ClipboardEntry>());
-    }
-
-    private void OnClearSelectionClick(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is not MainViewModel viewModel)
-        {
-            return;
-        }
-
-        ClearListSelection();
-        viewModel.ClearSelection();
     }
 
     private void ClearListSelection()

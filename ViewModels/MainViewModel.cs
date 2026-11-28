@@ -367,6 +367,45 @@ public sealed class MainViewModel : ObservableObject
     public string SelectionModeButtonText =>
         L.Get(IsSelectionMode ? "Main.ExitSelection" : "Main.ToggleSelection");
 
+    /// <summary>
+    /// 当前视图中的记录是否已全部选中。用于把“全选当前”和“取消全选”
+    /// 合并成同一个按钮；搜索结果或标签过滤改变后，视图内容变化会重新计算。
+    /// </summary>
+    public bool AreAllVisibleSelected
+    {
+        get
+        {
+            if (!IsSelectionMode || _selectedEntries.Count == 0)
+            {
+                return false;
+            }
+
+            var anyVisible = false;
+            foreach (var item in Items)
+            {
+                if (item is not ClipboardEntry entry)
+                {
+                    continue;
+                }
+
+                anyVisible = true;
+                if (!_selectedEntries.Contains(entry))
+                {
+                    return false;
+                }
+            }
+
+            return anyVisible;
+        }
+    }
+
+    /// <summary>合并后的全选按钮文字：全选当前 / 取消全选。</summary>
+    public string SelectAllButtonText =>
+        L.Get(AreAllVisibleSelected ? "Main.ClearSelection" : "Main.SelectAll");
+
+    public string SelectAllButtonTooltip =>
+        L.Get(AreAllVisibleSelected ? "Main.ClearSelectionTooltip" : "Main.SelectAllTooltip");
+
     public int SelectedCount => _selectedEntries.Count;
 
     public bool HasSelection => SelectedCount > 0;
@@ -441,6 +480,7 @@ public sealed class MainViewModel : ObservableObject
 
         OnPropertyChanged(nameof(SelectionModeButtonText));
         OnPropertyChanged(nameof(SelectionCountText));
+        NotifySelectAllState();
         if (_isViewActive)
         {
             RefreshView();
@@ -498,6 +538,15 @@ public sealed class MainViewModel : ObservableObject
         {
             _selectedEntries.Add(entry);
         }
+
+        NotifySelectAllState();
+    }
+
+    private void NotifySelectAllState()
+    {
+        OnPropertyChanged(nameof(AreAllVisibleSelected));
+        OnPropertyChanged(nameof(SelectAllButtonText));
+        OnPropertyChanged(nameof(SelectAllButtonTooltip));
     }
 
     public void ToggleSelectionMode() => SetSelectionMode(!IsSelectionMode);
@@ -533,6 +582,7 @@ public sealed class MainViewModel : ObservableObject
 
         SelectionResetRequested?.Invoke(this, EventArgs.Empty);
         CommandManager.InvalidateRequerySuggested();
+        NotifySelectAllState();
     }
 
     private void PruneSelection()
@@ -569,6 +619,9 @@ public sealed class MainViewModel : ObservableObject
             Items.Refresh();
             _filterDirty = false;
         }
+
+        // 过滤后视图内容可能整体换掉，“全选当前”按钮的文字需要跟着变。
+        NotifySelectAllState();
 
         // 一次遍历统计总数/置顶/收藏；可见数直接取已过滤视图，
         // 避免在每次历史变更时对 500 条记录重复执行三遍筛选。
