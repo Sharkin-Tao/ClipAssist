@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Windows;
 using System.Windows.Data;
 using ClipAssist.Infrastructure;
 using ClipAssist.Localization;
@@ -18,6 +19,7 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
 
     private readonly ClipboardHistory _history;
     private readonly TagService? _tagService;
+    private readonly ClipboardService? _clipboardService;
     private readonly CollectionViewSource _viewSource;
     private readonly ObservableCollection<TagFilterItem> _tagFilters = [];
     private string _searchText = string.Empty;
@@ -30,10 +32,11 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
     private bool _isActive = true;
     private bool _disposed;
 
-    public FloatingViewModel(ClipboardHistory history, TagService? tagService = null)
+    public FloatingViewModel(ClipboardHistory history, TagService? tagService = null, ClipboardService? clipboardService = null)
     {
         _history = history ?? throw new ArgumentNullException(nameof(history));
         _tagService = tagService;
+        _clipboardService = clipboardService;
 
         // 独立的 CollectionView：与主窗口的筛选互不影响，但底层集合共享。
         _viewSource = new CollectionViewSource
@@ -178,6 +181,35 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
         }
 
         return _tagService.ClearEntryTags(new[] { entry }) > 0;
+    }
+
+    /// <summary>
+    /// 浮窗列表双击复制。复用主窗口同一个 ClipboardService 入口，
+    /// 自身写入会由服务抑制，不会产生重复历史。
+    /// </summary>
+    public bool CopyEntry(ClipboardEntry? entry)
+    {
+        if (entry is null || string.IsNullOrWhiteSpace(entry.Text) || _clipboardService is null)
+        {
+            return false;
+        }
+
+        SelectedItem = entry;
+
+        try
+        {
+            _clipboardService.CopyToClipboard(entry.Text);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                L.Format("Main.CopyWriteFailed", ex.Message),
+                "ClipAssist",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
     }
 
     /// <summary>与主窗口共用 ClipboardHistory 的收藏状态和持久化通知。</summary>

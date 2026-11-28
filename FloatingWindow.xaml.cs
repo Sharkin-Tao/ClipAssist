@@ -167,6 +167,29 @@ public partial class FloatingWindow : Window
         ResetDragState();
     }
 
+    /// <summary>
+    /// 双击浮窗历史项直接复制。拖动复制需要移动超过系统阈值，
+    /// 与原地双击互不干扰；单击选中仍由 ListBox 默认行为处理。
+    /// </summary>
+    private void OnHistoryListMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left ||
+            e.OriginalSource is not DependencyObject source)
+        {
+            return;
+        }
+
+        if (ItemsControl.ContainerFromElement(HistoryList, source) is not ListBoxItem { DataContext: ClipboardEntry entry })
+        {
+            return;
+        }
+
+        if (DataContext is FloatingViewModel viewModel && viewModel.CopyEntry(entry))
+        {
+            e.Handled = true;
+        }
+    }
+
     private void ResetDragState()
     {
         _dragEntry = null;

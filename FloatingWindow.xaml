@@ -314,6 +314,7 @@
                              PreviewMouseMove="OnHistoryListPreviewMouseMove"
                              PreviewMouseLeftButtonUp="OnHistoryListPreviewMouseLeftButtonUp"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             MouseDoubleClick="OnHistoryListMouseDoubleClick"
                              ContextMenuOpening="OnHistoryListContextMenuOpening"
                              AutomationProperties.AutomationId="FloatingHistoryList">
                         <!-- 右键标签菜单在 code-behind 中按当前标签动态生成，避免复制主窗口的复杂对话框。 -->
