@@ -14,6 +14,7 @@ public sealed class ClipboardEntry : INotifyPropertyChanged
     private DateTime _updatedAt = DateTime.Now;
     private bool _isPinned;
     private bool _isFavorite;
+    private bool _isLatest;
 
     public ClipboardEntry()
     {
@@ -100,6 +101,25 @@ public sealed class ClipboardEntry : INotifyPropertyChanged
             _isFavorite = value;
             OnPropertyChanged(nameof(IsFavorite));
             OnPropertyChanged(nameof(HasStatus));
+        }
+    }
+
+    /// <summary>
+    /// 是否对应当前剪贴板中的最新内容。纯视觉状态，不写入 history.json，
+    /// 也不参与排序、置顶、收藏等业务规则；同一时间最多一条为 true。
+    /// </summary>
+    public bool IsLatest
+    {
+        get => _isLatest;
+        set
+        {
+            if (_isLatest == value)
+            {
+                return;
+            }
+
+            _isLatest = value;
+            OnPropertyChanged(nameof(IsLatest));
         }
     }
 

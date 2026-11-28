@@ -119,6 +119,7 @@ void RunTests()
     TestCopyEmptyFeedback();
     TestHistoryDeletionCore();
     TestHistoryDeletionPersistence();
+    TestLatestHighlightState();
     TestHistoryDeletionViewModel();
     TestHistoryDeletionBatchScope();
     TestHistoryDeletionSaveFailureReal();
@@ -1655,6 +1656,99 @@ void TestHistoryDeletionCore()
         history.Entries[0].Text == "重复文本" &&
         history.Entries[0].UpdatedAt == firstTime,
         $"count={history.Entries.Count}");
+}
+
+void TestLatestHighlightState()
+{
+    var history = new ClipboardHistory();
+    var first = new ClipboardEntry
+    {
+        Id = Guid.NewGuid(),
+        Text = "alpha",
+        CreatedAt = DateTime.Now,
+        UpdatedAt = DateTime.Now,
+    };
+    var second = new ClipboardEntry
+    {
+        Id = Guid.NewGuid(),
+        Text = "beta",
+        CreatedAt = DateTime.Now,
+        UpdatedAt = DateTime.Now,
+    };
+
+    history.ReplaceAll(new[] { first, second });
+    Check(
+        "加载历史后没有最新高亮",
+        history.LatestEntry is null && !first.IsLatest && !second.IsLatest,
+        $"latest={(history.LatestEntry is null ? "null" : history.LatestEntry.Text)}");
+
+    var changed = 0;
+    history.Changed += (_, _) => changed++;
+    history.MarkLatest(second);
+    Check(
+        "标记最新只改视觉状态且不额外刷新",
+        ReferenceEquals(history.LatestEntry, second) && second.IsLatest && !first.IsLatest && changed == 0,
+        $"changed={changed}");
+
+    history.MarkLatest(first);
+    Check(
+        "切换最新时旧条目立即恢复",
+        first.IsLatest && !second.IsLatest && ReferenceEquals(history.LatestEntry, first));
+
+    var promoted = history.AddOrPromote("beta");
+    Check(
+        "重复文本提升时高亮跟到已有记录",
+        ReferenceEquals(promoted, second) && second.IsLatest && !first.IsLatest,
+        $"promoted={(promoted is null ? "null" : promoted.Text)}");
+
+    var added = history.AddOrPromote("gamma");
+    Check(
+        "新文本加入后高亮跟随新记录",
+        added is not null && added.IsLatest && !second.IsLatest && ReferenceEquals(history.LatestEntry, added));
+
+    history.MarkLatestByText("alpha");
+    Check(
+        "内部复制按文本精确匹配已有记录",
+        first.IsLatest && added is not null && !added.IsLatest);
+
+    history.MarkLatestByText("missing");
+    Check("匹配不到文本时保持原高亮", first.IsLatest && ReferenceEquals(history.LatestEntry, first));
+
+    history.MarkLatest(null);
+    Check("显式清空最新高亮", history.LatestEntry is null && !first.IsLatest);
+
+    history.MarkLatest(first);
+    history.RemoveByIds(new[] { first.Id });
+    Check(
+        "删除高亮记录后清空高亮",
+        history.LatestEntry is null && !first.IsLatest,
+        $"count={history.Entries.Count}");
+
+    var limited = new ClipboardHistory(3);
+    limited.AddOrPromote("one");
+    limited.AddOrPromote("two");
+    limited.AddOrPromote("three");
+    var four = limited.AddOrPromote("four");
+    Check(
+        "容量裁剪不涉及高亮时保留最新高亮",
+        four is not null && four.IsLatest && limited.Entries.Count == 3,
+        $"count={limited.Entries.Count}");
+
+    // 把高亮放到最旧一条，再让下一次插入把它挤出容量：旧标记必须消失，高亮落到新记录。
+    var oldest = limited.Entries[^1];
+    limited.MarkLatest(oldest);
+    var five = limited.AddOrPromote("five");
+    Check(
+        "高亮记录被容量裁剪后不残留旧标记",
+        five is not null && ReferenceEquals(limited.LatestEntry, five) && !oldest.IsLatest,
+        $"count={limited.Entries.Count}");
+
+    var reset = new ClipboardHistory();
+    var keep = new ClipboardEntry { Id = Guid.NewGuid(), Text = "keep" };
+    reset.ReplaceAll(new[] { keep });
+    reset.MarkLatest(keep);
+    reset.Clear();
+    Check("清空历史后不残留高亮", reset.LatestEntry is null && !keep.IsLatest);
 }
 
 void TestHistoryDeletionPersistence()

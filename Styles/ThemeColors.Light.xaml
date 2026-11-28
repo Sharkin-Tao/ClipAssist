@@ -30,4 +30,11 @@
     <SolidColorBrush x:Key="PinnedMarkerBrush" Color="#C42B1C" />
     <SolidColorBrush x:Key="FavoriteMarkerBrush" Color="#0067C0" />
 
+    <!-- 最新复制记录：由强调色调出的低饱和浅蓝渐变，与选中色同一色系但更轻。 -->
+    <LinearGradientBrush x:Key="LatestItemBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#E4F0FC" Offset="0" />
+        <GradientStop Color="#F5FAFF" Offset="0.55" />
+        <GradientStop Color="#EDF6FE" Offset="1" />
+    </LinearGradientBrush>
+
 </ResourceDictionary>

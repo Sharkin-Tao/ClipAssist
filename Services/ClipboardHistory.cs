@@ -18,6 +18,7 @@ public sealed class ClipboardHistory
     public const int DefaultMaxEntries = 500;
 
     private readonly ObservableCollection<ClipboardEntry> _entries = new();
+    private ClipboardEntry? _latestEntry;
 
     public ClipboardHistory(int maxEntries = DefaultMaxEntries)
     {
@@ -35,6 +36,60 @@ public sealed class ClipboardHistory
 
     /// <summary>当前置顶记录数。置顶记录始终占据集合最前面的连续区间。</summary>
     public int PinnedCount => _entries.Count(entry => entry.IsPinned);
+
+    /// <summary>
+    /// 当前对应剪贴板内容的那条记录。只用于界面高亮，重启后为 null，
+    /// 因此不写盘，也不会改变任何业务字段或排序。
+    /// </summary>
+    public ClipboardEntry? LatestEntry => _latestEntry;
+
+    /// <summary>
+    /// 把“最新复制”标记移动到指定记录，先清掉上一条，保证最多一条高亮。
+    /// 只发单条属性通知，不触发 Changed，避免多一次列表刷新与磁盘写入。
+    /// </summary>
+    public void MarkLatest(ClipboardEntry? entry)
+    {
+        if (ReferenceEquals(_latestEntry, entry))
+        {
+            return;
+        }
+
+        var previous = _latestEntry;
+        _latestEntry = entry;
+
+        if (previous is not null)
+        {
+            previous.IsLatest = false;
+        }
+
+        if (entry is not null)
+        {
+            entry.IsLatest = true;
+        }
+    }
+
+    /// <summary>
+    /// 按完整文本定位最新复制的记录。程序自己写回剪贴板时不会经过采集，
+    /// 用这个入口让“复制历史项”也能正确转移高亮。
+    /// </summary>
+    public bool MarkLatestByText(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        var entry = _entries.FirstOrDefault(
+            item => string.Equals(item.Text, text, StringComparison.Ordinal));
+
+        if (entry is null)
+        {
+            return false;
+        }
+
+        MarkLatest(entry);
+        return true;
+    }
 
     /// <summary>返回记录在底层集合中的真实索引；不存在时返回 -1。</summary>
     public int IndexOf(ClipboardEntry entry) => _entries.IndexOf(entry);
@@ -63,6 +118,7 @@ public sealed class ClipboardHistory
             var targetIndex = existing.IsPinned ? 0 : PinnedCount;
             _entries.Insert(targetIndex, existing);
 
+            MarkLatest(existing);
             Changed?.Invoke(this, EventArgs.Empty);
             return existing;
         }
@@ -79,6 +135,7 @@ public sealed class ClipboardHistory
         _entries.Insert(PinnedCount, created);
         TrimToLimit();
 
+        MarkLatest(created);
         Changed?.Invoke(this, EventArgs.Empty);
         return created;
     }
@@ -91,6 +148,7 @@ public sealed class ClipboardHistory
         }
 
         _entries.Clear();
+        MarkLatest(null);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -104,6 +162,9 @@ public sealed class ClipboardHistory
         ArgumentNullException.ThrowIfNull(entries);
 
         _entries.Clear();
+
+        // 启动加载时没有“本次会话复制过”的记录，清掉可能残留的视觉标记。
+        MarkLatest(null);
 
         // 先按文件中的顺序截断，再稳定分组：置顶记录在前，普通记录在后。
         // OrderByDescending 是稳定排序，两组内部都保留原有相对顺序。
@@ -291,6 +352,11 @@ public sealed class ClipboardHistory
             return Array.Empty<RemovedHistoryEntry>();
         }
 
+        if (_latestEntry is not null && removed.Any(item => ReferenceEquals(item.Entry, _latestEntry)))
+        {
+            MarkLatest(null);
+        }
+
         Changed?.Invoke(this, EventArgs.Empty);
         return removed.OrderBy(item => item.Index).ToList();
     }
@@ -322,6 +388,12 @@ public sealed class ClipboardHistory
         while (_entries.Count > MaxEntries)
         {
             _entries.RemoveAt(_entries.Count - 1);
+        }
+
+        // 最新记录被裁掉后不应留下悬空的高亮标记。
+        if (_latestEntry is not null && !_entries.Contains(_latestEntry))
+        {
+            MarkLatest(null);
         }
     }
 }

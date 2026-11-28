@@ -312,6 +312,9 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource ItemHoverBrush}" />
                         </Trigger>
+                        <DataTrigger Binding="{Binding IsLatest}" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource LatestItemBrush}" />
+                        </DataTrigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource ItemSelectedBrush}" />
                         </Trigger>

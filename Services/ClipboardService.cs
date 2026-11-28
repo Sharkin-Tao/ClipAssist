@@ -69,6 +69,9 @@ public sealed class ClipboardService : IDisposable
             _selfWrittenText = null;
             throw;
         }
+
+        // 程序自己写回剪贴板不会经过采集，这里直接同步“最新复制”标记。
+        _history.MarkLatestByText(text);
     }
 
     private void OnClipboardUpdated(object? sender, EventArgs e)
