@@ -300,24 +300,57 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Root"
-                            Background="Transparent"
-                            CornerRadius="5"
-                            Padding="{TemplateBinding Padding}"
-                            SnapsToDevicePixels="True">
-                        <ContentPresenter HorizontalAlignment="Stretch"
-                                          VerticalAlignment="Center" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Root"
+                                Background="Transparent"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center" />
+                        </Border>
+
+                        <!-- 当前剪贴板记录：只描上、右、下三边，左侧留给标签竖条。
+                             单独一层叠在内容之上，不参与布局，也不吃点击。 -->
+                        <Border x:Name="CurrentEdge"
+                                CornerRadius="5"
+                                BorderThickness="0,1.2,1.2,1.2"
+                                BorderBrush="{DynamicResource CurrentClipboardBorderBrush}"
+                                Opacity="0"
+                                IsHitTestVisible="False"
+                                SnapsToDevicePixels="True" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource ItemHoverBrush}" />
                         </Trigger>
-                        <DataTrigger Binding="{Binding IsLatest}" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource LatestItemBrush}" />
-                        </DataTrigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource ItemSelectedBrush}" />
                         </Trigger>
+                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                            <Setter TargetName="CurrentEdge" Property="Opacity" Value="1" />
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="CurrentEdge"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         From="0"
+                                                         To="1"
+                                                         Duration="0:0:0.16" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="CurrentEdge"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         To="0"
+                                                         Duration="0:0:0.16" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -326,6 +359,38 @@
 
     <!-- ============================================================
          鍙抽敭鑿滃崟锛氳交閲忓鐢ㄤ富棰樿壊锛屼笉寮曞叆绗笁鏂硅彍鍗曞簱銆?         鍙畾涔夋湰搴旂敤闇€瑕佺殑澶栬锛沇PF 浠嶈礋璐ｅ脊鍑恒€佸叧闂拰閿洏瀵艰埅銆?         ============================================================ -->
+    <!-- 行尾的复制状态：平时是低调的复制图标，复制成功后短暂变成对勾。
+         固定 16px 宽，动画只走透明度，不改变行高与布局。
+         注意：不能在 Style 里给 RenderTransform 设值再做缩放动画——那个
+         ScaleTransform 会被冻结（immutable），运行时抛 XamlParseException。 -->
+    <Style x:Key="CopyFeedbackGlyphStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Width" Value="16" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Text" Value="&#xE8C8;" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="Opacity" Value="0.45" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding CopySucceeded}" Value="True">
+                <Setter Property="Text" Value="&#xE73E;" />
+                <Setter Property="Foreground" Value="{DynamicResource CopySuccessBrush}" />
+                <Setter Property="Opacity" Value="1" />
+                <DataTrigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                             From="0.4"
+                                             To="1"
+                                             Duration="0:0:0.14" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </DataTrigger.EnterActions>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <Style TargetType="ContextMenu">
         <Setter Property="Background" Value="{DynamicResource PopupBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource PopupBorderBrush}" />

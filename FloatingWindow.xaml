@@ -385,12 +385,17 @@
                                                                 VerticalAlignment="Center"
                                                                 ToolTip="{Binding Text}" />
 
-                                    <TextBlock Grid.Column="2"
-                                               Text="{Binding TimeText}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               Margin="6,0,2,0"
-                                               VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="2"
+                                                Orientation="Horizontal"
+                                                VerticalAlignment="Center"
+                                                Margin="6,0,2,0">
+                                        <TextBlock Text="{Binding TimeText}"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Style="{StaticResource CopyFeedbackGlyphStyle}"
+                                                   Margin="5,0,0,0" />
+                                    </StackPanel>
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
