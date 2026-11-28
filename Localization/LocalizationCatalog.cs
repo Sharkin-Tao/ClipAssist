@@ -81,6 +81,7 @@ internal static class LocalizationCatalog
             ["Main.BulkUiFailed"] = "批量操作已保存，但界面刷新失败：{0}",
             ["Main.DeleteFailed"] = "删除失败：{0}",
             ["Main.CopySuccess"] = "已复制到剪贴板",
+            ["Main.ReorderBlockedCurrent"] = "当前剪贴板记录固定在最上方，无法拖动排序。",
 
             ["Floating.Title"] = "剪贴板浮窗",
             ["Floating.SearchPlaceholder"] = "搜索历史记录…",
@@ -478,6 +479,7 @@ internal static class LocalizationCatalog
             ["Main.BulkUiFailed"] = "The bulk update was saved, but the UI could not refresh: {0}",
             ["Main.DeleteFailed"] = "Delete failed: {0}",
             ["Main.CopySuccess"] = "Copied to clipboard",
+            ["Main.ReorderBlockedCurrent"] = "The current clipboard entry stays at the top and cannot be reordered.",
 
             ["Floating.Title"] = "Clipboard floating window",
             ["Floating.SearchPlaceholder"] = "Search history...",

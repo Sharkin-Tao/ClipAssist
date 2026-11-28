@@ -41,7 +41,7 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
         // 独立的 CollectionView：与主窗口的筛选互不影响，但底层集合共享。
         _viewSource = new CollectionViewSource
         {
-            Source = _history.Entries,
+            Source = _history.DisplayEntries,
         };
         Items = _viewSource.View;
         Items.Filter = MatchesFilter;
@@ -199,6 +199,7 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
         try
         {
             _clipboardService.CopyToClipboard(entry.Text);
+            CopyFeedbackService.ShowSuccess(entry);
             return true;
         }
         catch (Exception ex)

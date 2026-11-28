@@ -70,8 +70,65 @@ public sealed class ClipboardService : IDisposable
             throw;
         }
 
-        // 程序自己写回剪贴板不会经过采集，这里直接同步“最新复制”标记。
-        _history.MarkLatestByText(text);
+        // 程序自己写回剪贴板不会经过采集，这里直接同步“当前剪贴板记录”。
+        _history.MarkCurrentByText(text);
+    }
+
+    /// <summary>
+    /// 启动时把系统剪贴板与历史对齐：已经在历史里的文本只做标记，
+    /// 不在历史里的文本补一条记录，保证列表顶部与真实可粘贴内容一致。
+    /// 剪贴板里不是文本时不补记录，只清掉可能残留的旧标记。
+    /// </summary>
+    public void InitializeCurrentFromClipboard()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var text = ReadCurrentText();
+        if (string.IsNullOrWhiteSpace(text) || IsSelfWritten(text))
+        {
+            _history.ClearCurrent();
+            return;
+        }
+
+        if (!_history.MarkCurrentByText(text))
+        {
+            _history.AddOrPromote(text);
+        }
+    }
+
+    /// <summary>同步读取一次当前剪贴板文本；被占用或没有文本时返回 null。</summary>
+    private static string? ReadCurrentText()
+    {
+        try
+        {
+            var data = Clipboard.GetDataObject();
+            if (data is null)
+            {
+                return null;
+            }
+
+            var text = data.GetDataPresent(DataFormats.UnicodeText)
+                ? data.GetData(DataFormats.UnicodeText) as string
+                : null;
+
+            if (string.IsNullOrEmpty(text) && data.GetDataPresent(DataFormats.Text))
+            {
+                text = data.GetData(DataFormats.Text) as string;
+            }
+
+            return string.IsNullOrEmpty(text) ? null : text;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+        catch (ExternalException)
+        {
+            return null;
+        }
     }
 
     private void OnClipboardUpdated(object? sender, EventArgs e)
@@ -125,24 +182,28 @@ public sealed class ClipboardService : IDisposable
             {
                 _pendingCapture = false;
 
-                var text = await ReadTextWithRetryAsync();
+                var (read, text) = await ReadTextWithRetryAsync();
 
                 if (_captureSuspended)
                 {
                     break;
                 }
 
-                if (text is null)
+                // 剪贴板被别的程序占着、读不到内容时保持原状态，避免误判成“非文本”。
+                if (!read)
                 {
+                    continue;
+                }
+
+                if (text is null || string.IsNullOrWhiteSpace(text))
+                {
+                    // 成功读到剪贴板、但里面不是可保存的文本（图片、文件等）：
+                    // 明确清掉“当前记录”，不能让顶部继续显示旧内容。
+                    _history.ClearCurrent();
                     continue;
                 }
 
                 if (IsSelfWritten(text))
-                {
-                    continue;
-                }
-
-                if (string.IsNullOrWhiteSpace(text))
                 {
                     continue;
                 }
@@ -179,9 +240,11 @@ public sealed class ClipboardService : IDisposable
 
     /// <summary>
     /// 读取剪贴板文本。剪贴板可能正被其他程序占用（COM 错误），
-    /// 因此最多重试 4 次、每次间隔 50ms；全部失败则安静放弃这一条。
+    /// 因此最多重试 4 次、每次间隔 50ms。
+    /// 返回值第一项表示“这次是否成功读到了剪贴板”，第二项是文本；
+    /// 成功但第二项为 null 说明剪贴板里是非文本内容。
     /// </summary>
-    private static async Task<string?> ReadTextWithRetryAsync()
+    private static async Task<(bool Read, string? Text)> ReadTextWithRetryAsync()
     {
         for (var attempt = 0; attempt < MaxReadAttempts; attempt++)
         {
@@ -192,7 +255,7 @@ public sealed class ClipboardService : IDisposable
                 var data = Clipboard.GetDataObject();
                 if (data is null)
                 {
-                    return null;
+                    return (true, null);
                 }
 
                 var text = data.GetDataPresent(DataFormats.UnicodeText)
@@ -204,7 +267,7 @@ public sealed class ClipboardService : IDisposable
                     text = data.GetData(DataFormats.Text) as string;
                 }
 
-                return string.IsNullOrEmpty(text) ? null : text;
+                return (true, string.IsNullOrEmpty(text) ? null : text);
             }
             catch (COMException)
             {
@@ -218,7 +281,7 @@ public sealed class ClipboardService : IDisposable
             await Task.Delay(RetryDelayMilliseconds);
         }
 
-        return null;
+        return (false, null);
     }
 
     public void Dispose()

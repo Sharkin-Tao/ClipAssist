@@ -14,7 +14,8 @@ public sealed class ClipboardEntry : INotifyPropertyChanged
     private DateTime _updatedAt = DateTime.Now;
     private bool _isPinned;
     private bool _isFavorite;
-    private bool _isLatest;
+    private bool _isCurrent;
+    private bool _copySucceeded;
 
     public ClipboardEntry()
     {
@@ -105,21 +106,40 @@ public sealed class ClipboardEntry : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// 是否对应当前剪贴板中的最新内容。纯视觉状态，不写入 history.json，
-    /// 也不参与排序、置顶、收藏等业务规则；同一时间最多一条为 true。
+    /// 是否对应当前剪贴板中的内容。纯展示状态，不写入 history.json，
+    /// 也不参与置顶、收藏等业务规则；同一时间最多一条为 true。
     /// </summary>
-    public bool IsLatest
+    public bool IsCurrent
     {
-        get => _isLatest;
+        get => _isCurrent;
         set
         {
-            if (_isLatest == value)
+            if (_isCurrent == value)
             {
                 return;
             }
 
-            _isLatest = value;
-            OnPropertyChanged(nameof(IsLatest));
+            _isCurrent = value;
+            OnPropertyChanged(nameof(IsCurrent));
+        }
+    }
+
+    /// <summary>
+    /// 双击复制成功后的短暂反馈状态。由界面在约 800ms 后清零，
+    /// 只影响右侧图标的显示，不参与排序或持久化。
+    /// </summary>
+    public bool CopySucceeded
+    {
+        get => _copySucceeded;
+        set
+        {
+            if (_copySucceeded == value)
+            {
+                return;
+            }
+
+            _copySucceeded = value;
+            OnPropertyChanged(nameof(CopySucceeded));
         }
     }
 

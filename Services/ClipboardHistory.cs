@@ -18,16 +18,26 @@ public sealed class ClipboardHistory
     public const int DefaultMaxEntries = 500;
 
     private readonly ObservableCollection<ClipboardEntry> _entries = new();
-    private ClipboardEntry? _latestEntry;
+
+    /// <summary>
+    /// 界面实际显示的顺序：当前剪贴板记录固定在最前，其余记录仍按“置顶区在前、
+    /// 普通区在后”的原有规则排列。它只是 _entries 的展示投影，不改变业务顺序。
+    /// </summary>
+    private readonly ObservableCollection<ClipboardEntry> _displayEntries = new();
+    private ClipboardEntry? _currentEntry;
 
     public ClipboardHistory(int maxEntries = DefaultMaxEntries)
     {
         MaxEntries = Math.Max(1, maxEntries);
         Entries = new ReadOnlyObservableCollection<ClipboardEntry>(_entries);
+        DisplayEntries = new ReadOnlyObservableCollection<ClipboardEntry>(_displayEntries);
     }
 
     /// <summary>只读视图，界面绑定它，外部无法直接增删。</summary>
     public ReadOnlyObservableCollection<ClipboardEntry> Entries { get; }
+
+    /// <summary>带“当前剪贴板置顶”的展示顺序，供列表绑定。</summary>
+    public ReadOnlyObservableCollection<ClipboardEntry> DisplayEntries { get; }
 
     public int MaxEntries { get; }
 
@@ -38,41 +48,43 @@ public sealed class ClipboardHistory
     public int PinnedCount => _entries.Count(entry => entry.IsPinned);
 
     /// <summary>
-    /// 当前对应剪贴板内容的那条记录。只用于界面高亮，重启后为 null，
-    /// 因此不写盘，也不会改变任何业务字段或排序。
+    /// 当前对应剪贴板内容的那条记录。只用于展示排序与描边，重启后会根据
+    /// 系统剪贴板重新确定，因此不写盘，也不会改变任何业务字段。
     /// </summary>
-    public ClipboardEntry? LatestEntry => _latestEntry;
+    public ClipboardEntry? CurrentEntry => _currentEntry;
 
     /// <summary>
-    /// 把“最新复制”标记移动到指定记录，先清掉上一条，保证最多一条高亮。
-    /// 只发单条属性通知，不触发 Changed，避免多一次列表刷新与磁盘写入。
+    /// 把“当前剪贴板记录”切换到指定记录，先清掉上一条，保证最多一条。
+    /// 只发单条属性通知并重排展示集合，不触发 Changed，避免多余的保存。
     /// </summary>
-    public void MarkLatest(ClipboardEntry? entry)
+    public void MarkCurrent(ClipboardEntry? entry)
     {
-        if (ReferenceEquals(_latestEntry, entry))
+        if (ReferenceEquals(_currentEntry, entry))
         {
             return;
         }
 
-        var previous = _latestEntry;
-        _latestEntry = entry;
+        var previous = _currentEntry;
+        _currentEntry = entry;
 
         if (previous is not null)
         {
-            previous.IsLatest = false;
+            previous.IsCurrent = false;
         }
 
         if (entry is not null)
         {
-            entry.IsLatest = true;
+            entry.IsCurrent = true;
         }
+
+        RebuildDisplayEntries();
     }
 
     /// <summary>
-    /// 按完整文本定位最新复制的记录。程序自己写回剪贴板时不会经过采集，
-    /// 用这个入口让“复制历史项”也能正确转移高亮。
+    /// 按完整文本定位当前剪贴板记录。程序自己写回剪贴板时不会经过采集，
+    /// 用这个入口让“复制历史项”也立即把对应记录排到最前。
     /// </summary>
-    public bool MarkLatestByText(string? text)
+    public bool MarkCurrentByText(string? text)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -87,9 +99,12 @@ public sealed class ClipboardHistory
             return false;
         }
 
-        MarkLatest(entry);
+        MarkCurrent(entry);
         return true;
     }
+
+    /// <summary>当前剪贴板不是可记录的文本时调用，清掉旧的“当前”标记。</summary>
+    public void ClearCurrent() => MarkCurrent(null);
 
     /// <summary>返回记录在底层集合中的真实索引；不存在时返回 -1。</summary>
     public int IndexOf(ClipboardEntry entry) => _entries.IndexOf(entry);
@@ -118,8 +133,8 @@ public sealed class ClipboardHistory
             var targetIndex = existing.IsPinned ? 0 : PinnedCount;
             _entries.Insert(targetIndex, existing);
 
-            MarkLatest(existing);
-            Changed?.Invoke(this, EventArgs.Empty);
+            MarkCurrent(existing);
+            RaiseChanged();
             return existing;
         }
 
@@ -135,8 +150,8 @@ public sealed class ClipboardHistory
         _entries.Insert(PinnedCount, created);
         TrimToLimit();
 
-        MarkLatest(created);
-        Changed?.Invoke(this, EventArgs.Empty);
+        MarkCurrent(created);
+        RaiseChanged();
         return created;
     }
 
@@ -148,8 +163,8 @@ public sealed class ClipboardHistory
         }
 
         _entries.Clear();
-        MarkLatest(null);
-        Changed?.Invoke(this, EventArgs.Empty);
+        MarkCurrent(null);
+        RaiseChanged();
     }
 
     /// <summary>
@@ -164,7 +179,7 @@ public sealed class ClipboardHistory
         _entries.Clear();
 
         // 启动加载时没有“本次会话复制过”的记录，清掉可能残留的视觉标记。
-        MarkLatest(null);
+        MarkCurrent(null);
 
         // 先按文件中的顺序截断，再稳定分组：置顶记录在前，普通记录在后。
         // OrderByDescending 是稳定排序，两组内部都保留原有相对顺序。
@@ -178,7 +193,7 @@ public sealed class ClipboardHistory
             _entries.Add(entry);
         }
 
-        Changed?.Invoke(this, EventArgs.Empty);
+        RaiseChanged();
     }
 
     /// <summary>
@@ -197,7 +212,7 @@ public sealed class ClipboardHistory
         entry.IsPinned = pinned;
         _entries.Remove(entry);
         _entries.Insert(pinned ? 0 : PinnedCount, entry);
-        Changed?.Invoke(this, EventArgs.Empty);
+        RaiseChanged();
         return true;
     }
 
@@ -214,7 +229,7 @@ public sealed class ClipboardHistory
         }
 
         entry.IsFavorite = favorite;
-        Changed?.Invoke(this, EventArgs.Empty);
+        RaiseChanged();
         return true;
     }
 
@@ -252,7 +267,7 @@ public sealed class ClipboardHistory
             _entries.Insert(insertAt++, entry);
         }
 
-        Changed?.Invoke(this, EventArgs.Empty);
+        RaiseChanged();
         return moved.Count;
     }
 
@@ -277,7 +292,7 @@ public sealed class ClipboardHistory
 
         if (count > 0)
         {
-            Changed?.Invoke(this, EventArgs.Empty);
+            RaiseChanged();
         }
 
         return count;
@@ -314,7 +329,7 @@ public sealed class ClipboardHistory
         }
 
         _entries.Move(fromIndex, slot);
-        Changed?.Invoke(this, EventArgs.Empty);
+        RaiseChanged();
         return true;
     }
 
@@ -352,12 +367,12 @@ public sealed class ClipboardHistory
             return Array.Empty<RemovedHistoryEntry>();
         }
 
-        if (_latestEntry is not null && removed.Any(item => ReferenceEquals(item.Entry, _latestEntry)))
+        if (_currentEntry is not null && removed.Any(item => ReferenceEquals(item.Entry, _currentEntry)))
         {
-            MarkLatest(null);
+            MarkCurrent(null);
         }
 
-        Changed?.Invoke(this, EventArgs.Empty);
+        RaiseChanged();
         return removed.OrderBy(item => item.Index).ToList();
     }
 
@@ -376,11 +391,11 @@ public sealed class ClipboardHistory
             _entries.Insert(index, item.Entry);
         }
 
-        Changed?.Invoke(this, EventArgs.Empty);
+        RaiseChanged();
     }
 
     /// <summary>标签关联发生变化时触发防抖保存；不改变记录顺序和内容。</summary>
-    public void NotifyTagsChanged() => Changed?.Invoke(this, EventArgs.Empty);
+    public void NotifyTagsChanged() => RaiseChanged();
 
     /// <summary>超出上限时从尾部（最旧）开始删除。</summary>
     private void TrimToLimit()
@@ -390,10 +405,89 @@ public sealed class ClipboardHistory
             _entries.RemoveAt(_entries.Count - 1);
         }
 
-        // 最新记录被裁掉后不应留下悬空的高亮标记。
-        if (_latestEntry is not null && !_entries.Contains(_latestEntry))
+        // 当前记录被裁掉后不应留下悬空的描边标记。
+        if (_currentEntry is not null && !_entries.Contains(_currentEntry))
         {
-            MarkLatest(null);
+            MarkCurrent(null);
         }
+    }
+
+    /// <summary>
+    /// 重排展示集合：当前剪贴板记录在最前，其后是置顶区，最后是普通区，
+    /// 两个区域内部保持业务集合中的原有顺序。
+    /// </summary>
+    private void RebuildDisplayEntries()
+    {
+        var desired = new List<ClipboardEntry>(_entries.Count);
+
+        if (_currentEntry is not null && _entries.Contains(_currentEntry))
+        {
+            desired.Add(_currentEntry);
+        }
+
+        foreach (var entry in _entries)
+        {
+            if (entry.IsPinned && !ReferenceEquals(entry, _currentEntry))
+            {
+                desired.Add(entry);
+            }
+        }
+
+        foreach (var entry in _entries)
+        {
+            if (!entry.IsPinned && !ReferenceEquals(entry, _currentEntry))
+            {
+                desired.Add(entry);
+            }
+        }
+
+        // 用最小的 Move/Insert/Remove 把展示集合调整到目标顺序，
+        // 避免清空重填导致列表整体 Reset、滚动位置丢失。
+        for (var index = _displayEntries.Count - 1; index >= 0; index--)
+        {
+            if (!desired.Contains(_displayEntries[index]))
+            {
+                _displayEntries.RemoveAt(index);
+            }
+        }
+
+        for (var index = 0; index < desired.Count; index++)
+        {
+            var target = desired[index];
+            if (index < _displayEntries.Count && ReferenceEquals(_displayEntries[index], target))
+            {
+                continue;
+            }
+
+            var existingIndex = -1;
+            for (var probe = index; probe < _displayEntries.Count; probe++)
+            {
+                if (ReferenceEquals(_displayEntries[probe], target))
+                {
+                    existingIndex = probe;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0)
+            {
+                _displayEntries.Move(existingIndex, index);
+            }
+            else
+            {
+                _displayEntries.Insert(index, target);
+            }
+        }
+
+        while (_displayEntries.Count > desired.Count)
+        {
+            _displayEntries.RemoveAt(_displayEntries.Count - 1);
+        }
+    }
+
+    private void RaiseChanged()
+    {
+        RebuildDisplayEntries();
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 }

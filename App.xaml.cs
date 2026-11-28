@@ -206,6 +206,10 @@ public partial class App : Application
             saveHistory: persistence.SaveCurrentAsync,
             tagService: tagService);
         _viewModel = viewModel;
+
+        // 启动时让列表顶部与系统剪贴板保持一致：已在历史里的只标记，
+        // 不在历史里的补一条；剪贴板不是文本时保持无当前记录。
+        _clipboardService.InitializeCurrentFromClipboard();
         persistence.Notice += (_, message) => viewModel.ShowNotice(message);
 
         // 开机登录时由 Run 项带 --startup 启动：只创建后台服务和托盘图标，

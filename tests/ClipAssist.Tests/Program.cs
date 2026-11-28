@@ -119,7 +119,7 @@ void RunTests()
     TestCopyEmptyFeedback();
     TestHistoryDeletionCore();
     TestHistoryDeletionPersistence();
-    TestLatestHighlightState();
+    TestCurrentClipboardState();
     TestHistoryDeletionViewModel();
     TestHistoryDeletionBatchScope();
     TestHistoryDeletionSaveFailureReal();
@@ -1658,9 +1658,11 @@ void TestHistoryDeletionCore()
         $"count={history.Entries.Count}");
 }
 
-void TestLatestHighlightState()
+void TestCurrentClipboardState()
 {
     var history = new ClipboardHistory();
+    Check("空历史没有当前剪贴板记录", history.CurrentEntry is null && history.DisplayEntries.Count == 0);
+
     var first = new ClipboardEntry
     {
         Id = Guid.NewGuid(),
@@ -1678,50 +1680,104 @@ void TestLatestHighlightState()
 
     history.ReplaceAll(new[] { first, second });
     Check(
-        "加载历史后没有最新高亮",
-        history.LatestEntry is null && !first.IsLatest && !second.IsLatest,
-        $"latest={(history.LatestEntry is null ? "null" : history.LatestEntry.Text)}");
+        "加载历史后没有当前剪贴板记录且展示顺序与业务顺序一致",
+        history.CurrentEntry is null &&
+        !first.IsCurrent &&
+        !second.IsCurrent &&
+        history.DisplayEntries.Count == 2 &&
+        ReferenceEquals(history.DisplayEntries[0], first) &&
+        ReferenceEquals(history.DisplayEntries[1], second));
 
     var changed = 0;
     history.Changed += (_, _) => changed++;
-    history.MarkLatest(second);
+    history.MarkCurrent(second);
     Check(
-        "标记最新只改视觉状态且不额外刷新",
-        ReferenceEquals(history.LatestEntry, second) && second.IsLatest && !first.IsLatest && changed == 0,
+        "标记当前记录只改展示顺序且不触发保存",
+        ReferenceEquals(history.CurrentEntry, second) &&
+        second.IsCurrent &&
+        !first.IsCurrent &&
+        changed == 0 &&
+        ReferenceEquals(history.DisplayEntries[0], second) &&
+        ReferenceEquals(history.DisplayEntries[1], first) &&
+        ReferenceEquals(history.Entries[0], first),
         $"changed={changed}");
 
-    history.MarkLatest(first);
+    history.MarkCurrent(first);
     Check(
-        "切换最新时旧条目立即恢复",
-        first.IsLatest && !second.IsLatest && ReferenceEquals(history.LatestEntry, first));
+        "切换当前记录时旧标记清除且展示顺序跟随",
+        first.IsCurrent &&
+        !second.IsCurrent &&
+        ReferenceEquals(history.DisplayEntries[0], first) &&
+        ReferenceEquals(history.DisplayEntries[1], second));
 
     var promoted = history.AddOrPromote("beta");
     Check(
-        "重复文本提升时高亮跟到已有记录",
-        ReferenceEquals(promoted, second) && second.IsLatest && !first.IsLatest,
+        "重复文本提升后成为当前记录并排在最前",
+        ReferenceEquals(promoted, second) &&
+        second.IsCurrent &&
+        !first.IsCurrent &&
+        ReferenceEquals(history.DisplayEntries[0], second) &&
+        history.Entries.Count == 2,
         $"promoted={(promoted is null ? "null" : promoted.Text)}");
 
     var added = history.AddOrPromote("gamma");
     Check(
-        "新文本加入后高亮跟随新记录",
-        added is not null && added.IsLatest && !second.IsLatest && ReferenceEquals(history.LatestEntry, added));
+        "新文本入史后立即成为当前记录",
+        added is not null &&
+        added.IsCurrent &&
+        !second.IsCurrent &&
+        ReferenceEquals(history.CurrentEntry, added) &&
+        ReferenceEquals(history.DisplayEntries[0], added) &&
+        history.Entries.Count == 3);
 
-    history.MarkLatestByText("alpha");
+    history.MarkCurrentByText("alpha");
     Check(
         "内部复制按文本精确匹配已有记录",
-        first.IsLatest && added is not null && !added.IsLatest);
+        first.IsCurrent &&
+        added is not null &&
+        !added.IsCurrent &&
+        ReferenceEquals(history.DisplayEntries[0], first));
 
-    history.MarkLatestByText("missing");
-    Check("匹配不到文本时保持原高亮", first.IsLatest && ReferenceEquals(history.LatestEntry, first));
+    Check(
+        "匹配不到文本时不改变当前记录",
+        !history.MarkCurrentByText("missing") && ReferenceEquals(history.CurrentEntry, first));
 
-    history.MarkLatest(null);
-    Check("显式清空最新高亮", history.LatestEntry is null && !first.IsLatest);
+    // 置顶优先级：当前记录排在最前，置顶区紧随其后，业务顺序本身不被改写。
+    var pinned = history.AddOrPromote("pinned-text");
+    if (pinned is not null)
+    {
+        history.SetPinned(pinned, true);
+    }
 
-    history.MarkLatest(first);
+    history.MarkCurrentByText("gamma");
+    Check(
+        "当前记录排在置顶记录之前且业务顺序保持置顶优先",
+        added is not null &&
+        pinned is not null &&
+        ReferenceEquals(history.CurrentEntry, added) &&
+        ReferenceEquals(history.DisplayEntries[0], added) &&
+        ReferenceEquals(history.DisplayEntries[1], pinned) &&
+        ReferenceEquals(history.Entries[0], pinned) &&
+        pinned.IsPinned,
+        $"display={(history.DisplayEntries.Count > 0 ? history.DisplayEntries[0].Text : "empty")}");
+
+    var pinnedStillPinned = pinned?.IsPinned == true;
+    history.MarkCurrentByText("pinned-text");
+    Check(
+        "当前剪贴板置顶不修改原有置顶属性",
+        pinned is not null &&
+        pinnedStillPinned &&
+        pinned.IsPinned &&
+        ReferenceEquals(history.CurrentEntry, pinned) &&
+        ReferenceEquals(history.DisplayEntries[0], pinned));
+
+    history.MarkCurrent(first);
     history.RemoveByIds(new[] { first.Id });
     Check(
-        "删除高亮记录后清空高亮",
-        history.LatestEntry is null && !first.IsLatest,
+        "删除当前记录后不残留标记",
+        history.CurrentEntry is null &&
+        !first.IsCurrent &&
+        history.DisplayEntries.Count == history.Entries.Count,
         $"count={history.Entries.Count}");
 
     var limited = new ClipboardHistory(3);
@@ -1730,25 +1786,36 @@ void TestLatestHighlightState()
     limited.AddOrPromote("three");
     var four = limited.AddOrPromote("four");
     Check(
-        "容量裁剪不涉及高亮时保留最新高亮",
-        four is not null && four.IsLatest && limited.Entries.Count == 3,
+        "容量裁剪不涉及当前记录时保留当前标记",
+        four is not null &&
+        four.IsCurrent &&
+        limited.Entries.Count == 3 &&
+        ReferenceEquals(limited.DisplayEntries[0], four),
         $"count={limited.Entries.Count}");
 
-    // 把高亮放到最旧一条，再让下一次插入把它挤出容量：旧标记必须消失，高亮落到新记录。
+    // 把当前记录放到最旧一条，再让下一次插入把它挤出容量：旧标记必须消失，当前落到新记录。
     var oldest = limited.Entries[^1];
-    limited.MarkLatest(oldest);
+    limited.MarkCurrent(oldest);
     var five = limited.AddOrPromote("five");
     Check(
-        "高亮记录被容量裁剪后不残留旧标记",
-        five is not null && ReferenceEquals(limited.LatestEntry, five) && !oldest.IsLatest,
+        "当前记录被容量裁剪后不残留旧标记",
+        five is not null &&
+        ReferenceEquals(limited.CurrentEntry, five) &&
+        !oldest.IsCurrent &&
+        limited.DisplayEntries.Count == 3,
         $"count={limited.Entries.Count}");
 
     var reset = new ClipboardHistory();
     var keep = new ClipboardEntry { Id = Guid.NewGuid(), Text = "keep" };
     reset.ReplaceAll(new[] { keep });
-    reset.MarkLatest(keep);
+    reset.MarkCurrent(keep);
     reset.Clear();
-    Check("清空历史后不残留高亮", reset.LatestEntry is null && !keep.IsLatest);
+    Check("清空历史后不残留当前标记", reset.CurrentEntry is null && !keep.IsCurrent);
+
+    keep.CopySucceeded = true;
+    Check("复制成功标记只影响视觉状态", keep.CopySucceeded);
+    keep.CopySucceeded = false;
+    Check("复制成功标记可以复位", !keep.CopySucceeded);
 }
 
 void TestHistoryDeletionPersistence()

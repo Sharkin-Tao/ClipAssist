@@ -63,7 +63,7 @@ public sealed class MainViewModel : ObservableObject
         _selectedEntries.CollectionChanged += OnSelectedEntriesChanged;
 
         // 默认视图 + 过滤谓词：搜索和标签只影响显示，不修改历史数据。
-        Items = CollectionViewSource.GetDefaultView(_history.Entries);
+        Items = CollectionViewSource.GetDefaultView(_history.DisplayEntries);
         TagFilters = new ObservableCollection<TagFilterItem>();
         RebuildTagFilters();
         Items.Filter = MatchesFilter;
@@ -1060,6 +1060,13 @@ public sealed class MainViewModel : ObservableObject
             return false;
         }
 
+        // 当前剪贴板记录固定在最上方，拖动它只会造成“看起来没动”的错觉。
+        if (ReferenceEquals(source, _history.CurrentEntry) || ReferenceEquals(target, _history.CurrentEntry))
+        {
+            StatusText = L.Get("Main.ReorderBlockedCurrent");
+            return false;
+        }
+
         if (source.IsPinned != target.IsPinned)
         {
             StatusText = L.Get("Main.ReorderBlockedPinned");
@@ -1089,6 +1096,12 @@ public sealed class MainViewModel : ObservableObject
     {
         if (source is null || !CanReorder || !_history.Entries.Contains(source))
         {
+            return false;
+        }
+
+        if (ReferenceEquals(source, _history.CurrentEntry))
+        {
+            StatusText = L.Get("Main.ReorderBlockedCurrent");
             return false;
         }
 
@@ -1169,6 +1182,7 @@ public sealed class MainViewModel : ObservableObject
         {
             // 由 ClipboardService 负责“抑制自己写入造成的重复记录”。
             _clipboardService.CopyToClipboard(entry.Text);
+            CopyFeedbackService.ShowSuccess(entry);
             StatusText = L.Get("Main.CopySuccess");
         }
         catch (Exception ex)
