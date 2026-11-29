@@ -20,7 +20,6 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
     private readonly ClipboardHistory _history;
     private readonly TagService? _tagService;
     private readonly ClipboardService? _clipboardService;
-    private readonly Func<ClipboardEntry, Task>? _deleteEntry;
     private readonly CollectionViewSource _viewSource;
     private readonly ObservableCollection<TagFilterItem> _tagFilters = [];
     private string _searchText = string.Empty;
@@ -36,13 +35,11 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
     public FloatingViewModel(
         ClipboardHistory history,
         TagService? tagService = null,
-        ClipboardService? clipboardService = null,
-        Func<ClipboardEntry, Task>? deleteEntry = null)
+        ClipboardService? clipboardService = null)
     {
         _history = history ?? throw new ArgumentNullException(nameof(history));
         _tagService = tagService;
         _clipboardService = clipboardService;
-        _deleteEntry = deleteEntry;
 
         // 独立的 CollectionView：与主窗口的筛选互不影响，但底层集合共享。
         _viewSource = new CollectionViewSource
@@ -217,21 +214,6 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
                 MessageBoxImage.Warning);
             return false;
         }
-    }
-
-    /// <summary>
-    /// 浮窗行尾删除按钮：交给主视图模型的删除流程（同一份历史、同一套保存与失败恢复），
-    /// 删除后由共享集合的通知自动刷新列表。
-    /// </summary>
-    public bool DeleteEntry(ClipboardEntry? entry)
-    {
-        if (entry is null || _deleteEntry is null)
-        {
-            return false;
-        }
-
-        _ = _deleteEntry(entry);
-        return true;
     }
 
     /// <summary>与主窗口共用 ClipboardHistory 的收藏状态和持久化通知。</summary>

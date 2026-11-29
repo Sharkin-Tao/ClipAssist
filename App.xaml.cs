@@ -360,9 +360,7 @@ public partial class App : Application
         _floatingViewModel ??= new FloatingViewModel(
             _history,
             _tagService,
-            _clipboardService,
-            // 浮窗删除复用主视图模型的删除与持久化流程，不另写一份。
-            entry => _viewModel?.DeleteEntryImmediatelyAsync(entry) ?? Task.CompletedTask);
+            _clipboardService);
 
         if (_floatingWindow is { IsLoaded: true } existing)
         {

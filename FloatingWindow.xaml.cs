@@ -109,11 +109,7 @@ public partial class FloatingWindow : Window
             return;
         }
 
-        // 删除按钮按下时不要进入拖动候选，否则按住按钮移动会误触发拖放。
-        if (IsFromButton(source))
-        {
-            return;
-        }
+        
 
         // 只记录候选，不在这里启动拖动；普通点击仍由 ListBox 完成选择。
         _dragStartPoint = e.GetPosition(HistoryList);
@@ -191,54 +187,12 @@ public partial class FloatingWindow : Window
             return;
         }
 
-        // 删除按钮上的连点不能触发双击复制。
-        if (IsFromButton(source))
-        {
-            e.Handled = true;
-            return;
-        }
+        
 
         if (DataContext is FloatingViewModel viewModel && viewModel.CopyEntry(entry))
         {
             e.Handled = true;
         }
-    }
-
-    /// <summary>
-    /// 行尾删除按钮：交给共享的删除流程，点击不冒泡到列表项。
-    /// </summary>
-    private void OnDeleteEntryClick(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-
-        if (sender is FrameworkElement { Tag: ClipboardEntry entry } &&
-            DataContext is FloatingViewModel viewModel)
-        {
-            viewModel.DeleteEntry(entry);
-        }
-    }
-
-    /// <summary>判断事件源是否位于按钮内部，用于屏蔽双击复制与拖动候选。</summary>
-    private static bool IsFromButton(object? source)
-    {
-        var current = source as DependencyObject;
-
-        while (current is not null)
-        {
-            if (current is System.Windows.Controls.Primitives.ButtonBase)
-            {
-                return true;
-            }
-
-            if (current is not Visual and not System.Windows.Media.Media3D.Visual3D)
-            {
-                return false;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return false;
     }
 
     private void ResetDragState()
