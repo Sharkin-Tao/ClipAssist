@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -189,6 +190,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        // 删除按钮上的连点不应被识别为“双击复制”。
+        if (IsFromButton(e.OriginalSource))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (DataContext is MainViewModel { IsSelectionMode: true })
         {
             // 多选状态下的双击容易误触复制；选择由单击/勾选框负责。
@@ -206,6 +214,44 @@ public partial class MainWindow : Window
             viewModel.CopyEntry(entry);
             e.Handled = true;
         }
+    }
+
+    /// <summary>
+    /// 行尾删除按钮位于卡片最右侧、只在悬停时出现；点击后立即删除该条记录。
+    /// 事件在这里终止，避免冒泡到列表项触发选择或双击复制。
+    /// </summary>
+    private void OnDeleteEntryClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+
+        if (sender is FrameworkElement { Tag: ClipboardEntry entry } &&
+            DataContext is MainViewModel viewModel)
+        {
+            _ = viewModel.DeleteEntryImmediatelyAsync(entry);
+        }
+    }
+
+    /// <summary>判断事件源是否位于按钮内部（删除按钮、勾选框等），用于屏蔽双击复制。</summary>
+    private static bool IsFromButton(object? source)
+    {
+        var current = source as DependencyObject;
+
+        while (current is not null)
+        {
+            if (current is ButtonBase)
+            {
+                return true;
+            }
+
+            if (current is not Visual and not System.Windows.Media.Media3D.Visual3D)
+            {
+                return false;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
     }
 
     /// <summary>

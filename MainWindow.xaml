@@ -384,6 +384,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
                                 <!-- 自定义标签的彩色竖条位于最左侧；置顶红条紧随其后。
@@ -506,6 +507,27 @@
                                         </Style>
                                     </CheckBox.Style>
                                 </CheckBox>
+
+                                <Button Grid.Column="6"
+                                        Tag="{Binding}"
+                                        Click="OnDeleteEntryClick"
+                                        ToolTip="{loc:Loc Main.DeleteButton}"
+                                        AutomationProperties.AutomationId="DeleteEntryButton"
+                                        AutomationProperties.Name="{loc:Loc Main.DeleteButton}">
+                                    <Button.Style>
+                                        <Style TargetType="Button"
+                                               BasedOn="{StaticResource EntryDeleteButtonStyle}">
+                                            <Style.Triggers>
+                                                <!-- 多选模式下整行由勾选框负责，隐藏删除按钮避免误触。 -->
+                                                <DataTrigger Binding="{Binding DataContext.IsSelectionMode,
+                                                                               RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                             Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
 
                                 <controls:HighlightTextBlock Grid.Column="3"
                                                             SourceText="{Binding Preview}"

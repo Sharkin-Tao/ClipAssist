@@ -869,6 +869,16 @@ public sealed class MainViewModel : ObservableObject
         await DeleteEntriesAsync(new[] { entry }, batch: false);
     }
 
+    /// <summary>
+    /// 行尾删除按钮使用：不弹确认对话框，直接删除并沿用同一套保存、失败恢复与状态提示。
+    /// </summary>
+    public Task DeleteEntryImmediatelyAsync(ClipboardEntry? entry)
+    {
+        return entry is null
+            ? Task.CompletedTask
+            : DeleteEntriesAsync(new[] { entry }, batch: false, skipConfirmation: true);
+    }
+
     public async Task DeleteSelectedAsync()
     {
         var targets = _selectedEntries.ToList();
@@ -883,7 +893,8 @@ public sealed class MainViewModel : ObservableObject
     private async Task DeleteEntriesAsync(
         IReadOnlyList<ClipboardEntry> targets,
         bool batch,
-        bool clearAll = false)
+        bool clearAll = false,
+        bool skipConfirmation = false)
     {
         if (_deleteInProgress || _bulkUpdateInProgress || targets.Count == 0)
         {
@@ -902,44 +913,48 @@ public sealed class MainViewModel : ObservableObject
         }
 
         var count = ids.Count;
-        string title;
-        string message;
-        string confirmText;
 
-        if (clearAll)
+        if (!skipConfirmation)
         {
-            title = L.Get("Main.ClearTitle");
-            message = L.Get("Main.ClearDetail");
-            confirmText = L.Get("Main.ConfirmClear");
-        }
-        else if (batch)
-        {
-            title = L.Get("Main.DeleteSelectedTitle");
-            message = L.Format("Main.DeleteSelectedDetail", count);
-            confirmText = L.Get("Main.ConfirmDeleteSelected");
-        }
-        else
-        {
-            title = L.Get("Main.DeleteOneTitle");
-            message = L.Format("Main.DeleteOneDetail", PreviewForDialog(targets[0].Text));
-            confirmText = L.Get("Main.ConfirmDelete");
-        }
+            string title;
+            string message;
+            string confirmText;
 
-        bool confirmed;
+            if (clearAll)
+            {
+                title = L.Get("Main.ClearTitle");
+                message = L.Get("Main.ClearDetail");
+                confirmText = L.Get("Main.ConfirmClear");
+            }
+            else if (batch)
+            {
+                title = L.Get("Main.DeleteSelectedTitle");
+                message = L.Format("Main.DeleteSelectedDetail", count);
+                confirmText = L.Get("Main.ConfirmDeleteSelected");
+            }
+            else
+            {
+                title = L.Get("Main.DeleteOneTitle");
+                message = L.Format("Main.DeleteOneDetail", PreviewForDialog(targets[0].Text));
+                confirmText = L.Get("Main.ConfirmDelete");
+            }
 
-        try
-        {
-            confirmed = _confirmDelete(title, message, confirmText);
-        }
-        catch (Exception ex)
-        {
-            StatusText = L.Format("Main.DeleteConfirmFailed", ex.Message);
-            return;
-        }
+            bool confirmed;
 
-        if (!confirmed)
-        {
-            return;
+            try
+            {
+                confirmed = _confirmDelete(title, message, confirmText);
+            }
+            catch (Exception ex)
+            {
+                StatusText = L.Format("Main.DeleteConfirmFailed", ex.Message);
+                return;
+            }
+
+            if (!confirmed)
+            {
+                return;
+            }
         }
 
         _deleteInProgress = true;

@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- 浅色主题：Windows 11 浅色近似值。只放颜色，控件样式在 Theme.xaml。 -->
@@ -31,7 +31,7 @@
     <SolidColorBrush x:Key="FavoriteMarkerBrush" Color="#0067C0" />
 
     <!-- 当前剪贴板记录：词条本身保持原背景，只用深蓝细描边表示它排在最上方。 -->
-    <SolidColorBrush x:Key="CurrentClipboardBorderBrush" Color="#1F5FA8" />
+    <SolidColorBrush x:Key="CurrentClipboardBorderBrush" Color="#8CB4DF" />
     <!-- 复制成功反馈：对勾用绿色，和强调蓝区分开。 -->
     <SolidColorBrush x:Key="CopySuccessBrush" Color="#107C10" />
 

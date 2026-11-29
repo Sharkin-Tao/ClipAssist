@@ -357,7 +357,12 @@ public partial class App : Application
 
         // 浮窗通常只在按快捷键/托盘入口时使用；延迟创建可避免从不打开浮窗的
         // 托盘常驻场景提前分配第二个 CollectionView 及其事件订阅。
-        _floatingViewModel ??= new FloatingViewModel(_history, _tagService, _clipboardService);
+        _floatingViewModel ??= new FloatingViewModel(
+            _history,
+            _tagService,
+            _clipboardService,
+            // 浮窗删除复用主视图模型的删除与持久化流程，不另写一份。
+            entry => _viewModel?.DeleteEntryImmediatelyAsync(entry) ?? Task.CompletedTask);
 
         if (_floatingWindow is { IsLoaded: true } existing)
         {

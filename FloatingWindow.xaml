@@ -339,6 +339,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
                                     <!-- 紧凑状态区：唯一标签色条、置顶红条、收藏蓝条，互不覆盖。 -->
@@ -400,6 +401,13 @@
                                             <TextBlock Style="{StaticResource CheckGlyphStyle}" />
                                         </Grid>
                                     </StackPanel>
+                                <Button Grid.Column="3"
+                                            Style="{StaticResource EntryDeleteButtonStyle}"
+                                            Tag="{Binding}"
+                                            Click="OnDeleteEntryClick"
+                                            ToolTip="{loc:Loc Main.DeleteButton}"
+                                            AutomationProperties.AutomationId="DeleteEntryButton"
+                                            AutomationProperties.Name="{loc:Loc Main.DeleteButton}" />
                                 </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
