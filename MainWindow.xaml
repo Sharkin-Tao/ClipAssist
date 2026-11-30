@@ -619,30 +619,72 @@
                             ToolTip="{Binding SelectAllButtonTooltip}"
                             AutomationProperties.AutomationId="SelectAllVisible"
                             AutomationProperties.Name="{Binding SelectAllButtonText}" />
-                    <Button Content="{loc:Loc Main.UnpinSelected}"
-                            Command="{Binding BatchUnpinCommand}"
+                    <Button x:Name="BatchClearButton"
+                            Click="OnBatchClearClick"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Padding="8,4"
                             MinWidth="76"
                             Margin="0,0,6,6"
-                            AutomationProperties.AutomationId="BatchUnpin"
-                            AutomationProperties.Name="{loc:Loc Main.UnpinSelectedAutomation}" />
-                    <Button Content="{loc:Loc Main.UnfavoriteSelected}"
-                            Command="{Binding BatchUnfavoriteCommand}"
+                            ToolTip="{loc:Loc Main.BatchClearGroupTooltip}"
+                            AutomationProperties.AutomationId="BatchClearGroup"
+                            AutomationProperties.Name="{loc:Loc Main.BatchClearGroupAutomation}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{loc:Loc Main.BatchClearGroup}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource BatchMenuArrowStyle}"
+                                       Margin="6,0,0,0" />
+                        </StackPanel>
+                        <Button.ContextMenu>
+                            <ContextMenu Placement="Bottom">
+                                <MenuItem Header="{loc:Loc Main.UnpinSelected}"
+                                          Command="{Binding BatchUnpinCommand}"
+                                          AutomationProperties.AutomationId="BatchUnpin"
+                                          AutomationProperties.Name="{loc:Loc Main.UnpinSelectedAutomation}" />
+                                <MenuItem Header="{loc:Loc Main.UnfavoriteSelected}"
+                                          Command="{Binding BatchUnfavoriteCommand}"
+                                          AutomationProperties.AutomationId="BatchUnfavorite"
+                                          AutomationProperties.Name="{loc:Loc Main.UnfavoriteSelectedAutomation}" />
+                                <MenuItem Header="{loc:Loc Main.ClearTagsSelected}"
+                                          Command="{Binding BatchClearTagsCommand}"
+                                          AutomationProperties.AutomationId="BatchClearTags"
+                                          AutomationProperties.Name="{loc:Loc Main.ClearTagsSelectedAutomation}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="BatchAddButton"
+                            Click="OnBatchAddClick"
                             Style="{StaticResource SecondaryButtonStyle}"
                             Padding="8,4"
                             MinWidth="76"
                             Margin="0,0,6,6"
-                            AutomationProperties.AutomationId="BatchUnfavorite"
-                            AutomationProperties.Name="{loc:Loc Main.UnfavoriteSelectedAutomation}" />
-                    <Button Content="{loc:Loc Main.ClearTagsSelected}"
-                            Command="{Binding BatchClearTagsCommand}"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Padding="8,4"
-                            MinWidth="76"
-                            Margin="0,0,6,6"
-                            AutomationProperties.AutomationId="BatchClearTags"
-                            AutomationProperties.Name="{loc:Loc Main.ClearTagsSelectedAutomation}" />
+                            ToolTip="{loc:Loc Main.BatchAddGroupTooltip}"
+                            AutomationProperties.AutomationId="BatchAddGroup"
+                            AutomationProperties.Name="{loc:Loc Main.BatchAddGroupAutomation}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{loc:Loc Main.BatchAddGroup}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource BatchMenuArrowStyle}"
+                                       Margin="6,0,0,0" />
+                        </StackPanel>
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="BatchAddMenu"
+                                         Placement="Bottom"
+                                         Opened="OnBatchAddMenuOpened">
+                                <MenuItem Header="{loc:Loc Main.BatchPinSelected}"
+                                          Command="{Binding BatchPinCommand}"
+                                          AutomationProperties.AutomationId="BatchPin"
+                                          AutomationProperties.Name="{loc:Loc Main.BatchPinSelectedAutomation}" />
+                                <MenuItem Header="{loc:Loc Main.BatchFavoriteSelected}"
+                                          Command="{Binding BatchFavoriteCommand}"
+                                          AutomationProperties.AutomationId="BatchFavorite"
+                                          AutomationProperties.Name="{loc:Loc Main.BatchFavoriteSelectedAutomation}" />
+                                <MenuItem x:Name="BatchAddTagMenu"
+                                          Header="{loc:Loc Main.BatchTagMenu}"
+                                          AutomationProperties.AutomationId="BatchTagMenu"
+                                          AutomationProperties.Name="{loc:Loc Main.BatchTagMenuAutomation}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                     <Button Content="{loc:Loc Main.DeleteSelected}"
                             Command="{Binding BatchDeleteCommand}"
                             Style="{StaticResource DangerButtonStyle}"

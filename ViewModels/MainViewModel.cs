@@ -42,6 +42,10 @@ public sealed class MainViewModel : ObservableObject
     // 无需对整个视图做 Reset。
     private bool _filterDirty = true;
 
+    // 外置大文本搜索要读文件，逐字输入时合并成一次过滤；没有外置记录时不使用，仍然立即过滤。
+    private const int SearchDebounceMs = 150;
+    private System.Windows.Threading.DispatcherTimer? _searchDebounce;
+
     public MainViewModel(
         ClipboardHistory history,
         ClipboardService clipboardService,
@@ -94,6 +98,12 @@ public sealed class MainViewModel : ObservableObject
             () => _ = ClearSelectedTagsAsync(),
             () => CanBulkUpdate() && _tagService is not null &&
                   _selectedEntries.Any(entry => entry.Tags.Count > 0));
+        BatchPinCommand = new RelayCommand(
+            () => _ = PinSelectedAsync(),
+            () => CanBulkUpdate() && _selectedEntries.Any(entry => !entry.IsPinned));
+        BatchFavoriteCommand = new RelayCommand(
+            () => _ = FavoriteSelectedAsync(),
+            () => CanBulkUpdate() && _selectedEntries.Any(entry => !entry.IsFavorite));
 
         RefreshView();
 
@@ -179,7 +189,7 @@ public sealed class MainViewModel : ObservableObject
                 ClearSelection();
                 OnPropertyChanged(nameof(CanReorder));
                 OnPropertyChanged(nameof(IsSearchActive));
-                RefreshView();
+                ScheduleSearchRefresh();
             }
         }
     }
@@ -448,8 +458,56 @@ public sealed class MainViewModel : ObservableObject
 
     public ICommand BatchClearTagsCommand { get; }
 
+    public ICommand BatchPinCommand { get; }
+
+    public ICommand BatchFavoriteCommand { get; }
+
     private bool CanBulkUpdate() =>
         !_deleteInProgress && !_bulkUpdateInProgress && IsSelectionMode && SelectedCount > 0;
+
+    /// <summary>
+    /// 搜索词变化后的刷新入口。搜索词为空或历史里没有外置大文本时立即过滤（与以前完全一致）；
+    /// 否则等输入停顿 150 ms 再过滤一次，避免逐字输入时反复流式读文件。
+    /// </summary>
+    private void ScheduleSearchRefresh()
+    {
+        if (string.IsNullOrWhiteSpace(_searchText) || !HasExternalEntries())
+        {
+            _searchDebounce?.Stop();
+            RefreshView();
+            return;
+        }
+
+        if (_searchDebounce is null)
+        {
+            _searchDebounce = new System.Windows.Threading.DispatcherTimer(
+                System.Windows.Threading.DispatcherPriority.Input)
+            {
+                Interval = TimeSpan.FromMilliseconds(SearchDebounceMs),
+            };
+            _searchDebounce.Tick += (_, _) =>
+            {
+                _searchDebounce?.Stop();
+                RefreshView();
+            };
+        }
+
+        _searchDebounce.Stop();
+        _searchDebounce.Start();
+    }
+
+    private bool HasExternalEntries()
+    {
+        foreach (var entry in _history.Entries)
+        {
+            if (entry.IsExternal)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>列表过滤谓词：搜索与当前标签必须同时满足。</summary>
     private bool MatchesFilter(object item) =>
@@ -790,6 +848,115 @@ public sealed class MainViewModel : ObservableObject
             "Main.UntaggedMany");
     }
 
+    public async Task PinSelectedAsync()
+    {
+        if (!CanBulkUpdate())
+        {
+            return;
+        }
+
+        var targets = _selectedEntries.Where(entry => !entry.IsPinned).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var beforeOrder = _history.Entries.ToList();
+        var count = _history.PinEntries(targets);
+        if (count == 0)
+        {
+            return;
+        }
+
+        await CommitBulkAsync(
+            count,
+            () =>
+            {
+                foreach (var entry in targets)
+                {
+                    entry.IsPinned = false;
+                }
+
+                _history.ReplaceAll(beforeOrder);
+            },
+            "Main.PinnedMany");
+    }
+
+    public async Task FavoriteSelectedAsync()
+    {
+        if (!CanBulkUpdate())
+        {
+            return;
+        }
+
+        var targets = _selectedEntries.Where(entry => !entry.IsFavorite).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var count = _history.FavoriteEntries(targets);
+        if (count == 0)
+        {
+            return;
+        }
+
+        await CommitBulkAsync(
+            count,
+            () =>
+            {
+                foreach (var entry in targets)
+                {
+                    entry.IsFavorite = false;
+                }
+            },
+            "Main.FavoritedMany");
+    }
+
+    /// <summary>
+    /// 批量添加同一个标签。仍遵守“每条记录最多一个标签”，
+    /// 复用 <see cref="TagService.AddEntryTag"/> 的单次通知与持久化流程。
+    /// </summary>
+    public async Task AddTagToSelectedAsync(ClipboardTag? tag)
+    {
+        if (tag is null || !CanBulkUpdate() || _tagService is null)
+        {
+            return;
+        }
+
+        var targets = _selectedEntries.ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var beforeState = targets.ToDictionary(
+            entry => entry,
+            entry => entry.Tags.ToList());
+        var count = _tagService.AddEntryTag(targets, tag);
+        if (count == 0)
+        {
+            return;
+        }
+
+        await CommitBulkAsync(
+            count,
+            () =>
+            {
+                foreach (var pair in beforeState)
+                {
+                    pair.Key.Tags.Clear();
+                    foreach (var previous in pair.Value)
+                    {
+                        pair.Key.Tags.Add(previous);
+                    }
+                }
+
+                _history.NotifyTagsChanged();
+            },
+            "Main.TaggedMany");
+    }
+
     private async Task CommitBulkAsync(int count, Action rollback, string successKey)
     {
         _bulkUpdateInProgress = true;
@@ -935,7 +1102,7 @@ public sealed class MainViewModel : ObservableObject
             else
             {
                 title = L.Get("Main.DeleteOneTitle");
-                message = L.Format("Main.DeleteOneDetail", PreviewForDialog(targets[0].Text));
+                message = L.Format("Main.DeleteOneDetail", PreviewForDialog(targets[0].Preview));
                 confirmText = L.Get("Main.ConfirmDelete");
             }
 

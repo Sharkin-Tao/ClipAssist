@@ -424,6 +424,22 @@
         </Style.Triggers>
     </Style>
 
+    <!-- 下拉按钮右侧箭头：收起时向下（E76C），展开时向上（E70D）。
+         只在展开/收起时切换字符，不做位移动画，保持克制。 -->
+    <Style x:Key="BatchMenuArrowStyle" TargetType="TextBlock">
+        <Setter Property="Text" Value="&#xE76C;" />
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
+        <Setter Property="FontSize" Value="10" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource AncestorType=Button}}"
+                         Value="True">
+                <Setter Property="Text" Value="&#xE70D;" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- 行尾删除按钮：平时完全透明且不参与命中测试，鼠标悬停整行时淡入，
          移出后淡出。只改 Opacity，不占额外布局宽度（列宽固定为图标本身）。
          多选模式下由各窗口在本地 Style 里隐藏，避免与选择框、批量删除冲突。 -->
@@ -522,15 +538,53 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Root"
-                            Background="Transparent"
-                            CornerRadius="4"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter ContentSource="Header"
-                                          RecognizesAccessKey="True"
-                                          VerticalAlignment="Center" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Root"
+                                Background="Transparent"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter ContentSource="Header"
+                                                  RecognizesAccessKey="True"
+                                                  VerticalAlignment="Center" />
+                                <TextBlock x:Name="Arrow"
+                                           Grid.Column="1"
+                                           Text="&#xE76C;"
+                                           FontFamily="Segoe Fluent Icons"
+                                           FontSize="9"
+                                           Margin="10,0,0,0"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <!-- 子菜单弹层：没有这段 Popup，MenuItem 即使有子项也不会展开。 -->
+                        <Popup x:Name="PART_Popup"
+                               AllowsTransparency="True"
+                               Focusable="False"
+                               HorizontalOffset="-2"
+                               IsOpen="{TemplateBinding IsSubmenuOpen}"
+                               Placement="Right"
+                               PopupAnimation="Fade">
+                            <Border Background="{DynamicResource PopupBackgroundBrush}"
+                                    BorderBrush="{DynamicResource PopupBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="4"
+                                    Margin="0,0,8,8">
+                                <StackPanel IsItemsHost="True"
+                                            KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </Border>
+                        </Popup>
+                    </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="True">
+                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource ItemHoverBrush}" />
                         </Trigger>

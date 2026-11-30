@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -783,6 +784,86 @@ public partial class MainWindow : Window
         }
 
         viewModel.UpdateSelectedEntries(HistoryList.SelectedItems.OfType<ClipboardEntry>());
+    }
+
+    private void OnBatchClearClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button)
+        {
+            return;
+        }
+
+        OpenBatchMenu(button);
+        e.Handled = true;
+    }
+
+    private void OnBatchAddClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button)
+        {
+            return;
+        }
+
+        OpenBatchMenu(button);
+        e.Handled = true;
+    }
+
+    private static void OpenBatchMenu(Button button)
+    {
+        if (button.ContextMenu is not { } menu)
+        {
+            return;
+        }
+
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    // 标签子菜单在菜单打开时重建：WPF 的 MenuItem 只有在已有子项时才会
+    // 显示子菜单箭头并响应展开，因此不能等 SubmenuOpened 再填。
+    private void OnBatchAddMenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        var menuItem = BatchAddTagMenu;
+        menuItem.Items.Clear();
+
+        var tags = viewModel.AvailableTags;
+        if (tags.Count == 0)
+        {
+            menuItem.Items.Add(new MenuItem
+            {
+                Header = L.Get("Tag.AddToTagsEmpty"),
+                IsEnabled = false,
+            });
+            return;
+        }
+
+        foreach (var tag in tags)
+        {
+            var item = new MenuItem
+            {
+                Header = tag.Name,
+                Tag = tag,
+            };
+
+            AutomationProperties.SetAutomationId(item, "BatchTagOption");
+            AutomationProperties.SetName(item, tag.Name);
+            item.Click += OnBatchAddTagClick;
+            menuItem.Items.Add(item);
+        }
+    }
+
+    private async void OnBatchAddTagClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: ClipboardTag tag } && DataContext is MainViewModel viewModel)
+        {
+            await viewModel.AddTagToSelectedAsync(tag);
+        }
     }
 
     private void ClearListSelection()

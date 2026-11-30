@@ -265,6 +265,42 @@ public sealed class TagService
         return count;
     }
 
+    /// <summary>
+    /// 批量为记录关联同一个标签（仍遵守“每条记录最多一个标签”的规则），
+    /// 所有记录修改完成后只触发一次持久化通知。
+    /// </summary>
+    public int AddEntryTag(IEnumerable<ClipboardEntry> entries, ClipboardTag tag)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(tag);
+
+        if (!_tags.Contains(tag))
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var entry in entries.Distinct())
+        {
+            if (!_history.Entries.Contains(entry) ||
+                (entry.Tags.Count == 1 && entry.Tags[0] == tag))
+            {
+                continue;
+            }
+
+            entry.Tags.Clear();
+            entry.Tags.Add(tag);
+            count++;
+        }
+
+        if (count > 0)
+        {
+            _history.NotifyTagsChanged();
+        }
+
+        return count;
+    }
+
     /// <summary>删除标签定义或迁移旧数据后，清掉指向不存在标签的关联。</summary>
     public void RemoveInvalidAssociations()
     {

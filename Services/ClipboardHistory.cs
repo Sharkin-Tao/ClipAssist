@@ -92,7 +92,7 @@ public sealed class ClipboardHistory
         }
 
         var entry = _entries.FirstOrDefault(
-            item => string.Equals(item.Text, text, StringComparison.Ordinal));
+            item => item.TextEquals(text));
 
         if (entry is null)
         {
@@ -122,7 +122,7 @@ public sealed class ClipboardHistory
         }
 
         var existing = _entries.FirstOrDefault(
-            entry => string.Equals(entry.Text, text, StringComparison.Ordinal));
+            entry => entry.TextEquals(text));
 
         if (existing is not null)
         {
@@ -184,7 +184,7 @@ public sealed class ClipboardHistory
         // 先按文件中的顺序截断，再稳定分组：置顶记录在前，普通记录在后。
         // OrderByDescending 是稳定排序，两组内部都保留原有相对顺序。
         var accepted = entries
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.Text))
+            .Where(entry => entry.HasContent)
             .Take(MaxEntries)
             .OrderByDescending(entry => entry.IsPinned);
 
@@ -287,6 +287,66 @@ public sealed class ClipboardHistory
             }
 
             entry.IsFavorite = false;
+            count++;
+        }
+
+        if (count > 0)
+        {
+            RaiseChanged();
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// 批量置顶。只处理当前仍在历史中的未置顶记录，按原相对顺序插入置顶区顶部，
+    /// 全部修改完成后只触发一次 Changed。
+    /// </summary>
+    public int PinEntries(IEnumerable<ClipboardEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        var moved = entries
+            .Where(entry => !entry.IsPinned && _entries.Contains(entry))
+            .Distinct()
+            .ToList();
+
+        if (moved.Count == 0)
+        {
+            return 0;
+        }
+
+        foreach (var entry in moved)
+        {
+            entry.IsPinned = true;
+            _entries.Remove(entry);
+        }
+
+        for (var index = 0; index < moved.Count; index++)
+        {
+            _entries.Insert(index, moved[index]);
+        }
+
+        RaiseChanged();
+        return moved.Count;
+    }
+
+    /// <summary>
+    /// 批量收藏。收藏状态不参与排序，因此只修改状态并触发一次 Changed。
+    /// </summary>
+    public int FavoriteEntries(IEnumerable<ClipboardEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        var count = 0;
+        foreach (var entry in entries.Distinct())
+        {
+            if (!_entries.Contains(entry) || entry.IsFavorite)
+            {
+                continue;
+            }
+
+            entry.IsFavorite = true;
             count++;
         }
 
@@ -443,9 +503,11 @@ public sealed class ClipboardHistory
 
         // 用最小的 Move/Insert/Remove 把展示集合调整到目标顺序，
         // 避免清空重填导致列表整体 Reset、滚动位置丢失。
+        // 用 HashSet 判断成员关系：List.Contains 在 500 条时是 O(n²)，每次历史变化都会执行。
+        var desiredSet = new HashSet<ClipboardEntry>(desired);
         for (var index = _displayEntries.Count - 1; index >= 0; index--)
         {
-            if (!desired.Contains(_displayEntries[index]))
+            if (!desiredSet.Contains(_displayEntries[index]))
             {
                 _displayEntries.RemoveAt(index);
             }

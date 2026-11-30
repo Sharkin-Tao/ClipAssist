@@ -1,4 +1,4 @@
-﻿<Application x:Class="ClipAssist.App"
+<Application x:Class="ClipAssist.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
@@ -19,9 +19,10 @@
             <sys:Double x:Key="MainWindowDefaultWidth">720</sys:Double>
             <sys:Double x:Key="MainWindowDefaultHeight">520</sys:Double>
 
-            <!-- 设置窗口内容较多，单独给一组默认尺寸，避免挤压卡片内容。 -->
+            <!-- 设置窗口内容较多，宽度与主窗口一致，高度按内容所需的最小值（英文最长 607 DIP，
+                 取 620 留安全余量），避免 520 高度裁掉第二排卡片。 -->
             <sys:Double x:Key="SettingsWindowDefaultWidth">720</sys:Double>
-            <sys:Double x:Key="SettingsWindowDefaultHeight">680</sys:Double>
+            <sys:Double x:Key="SettingsWindowDefaultHeight">620</sys:Double>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
