@@ -1,4 +1,5 @@
 using System.Windows.Threading;
+using ClipAssist.Infrastructure;
 using ClipAssist.Localization;
 using ClipAssist.Models;
 
@@ -60,15 +61,41 @@ public sealed class HistoryPersistence : IDisposable
     public string? Load()
     {
         var result = _storage.Load();
+        var missingBlobs = 0;
 
         if (result.Entries.Count > 0)
         {
             var entries = result.Entries
-                .Where(stored => !string.IsNullOrWhiteSpace(stored.Text))
-                .Select(CreateEntry);
+                .Where(stored => stored.TextRef is not null || !string.IsNullOrWhiteSpace(stored.Text))
+                .Where(stored =>
+                {
+                    // 外置文本文件缺失或引用非法：跳过这条记录并提示，而不是留下一条复制不出内容的空壳。
+                    if (stored.TextRef is null ||
+                        (TextBlobStore.IsValidRef(stored.TextRef) && _storage.Blobs.Exists(stored.TextRef)))
+                    {
+                        return true;
+                    }
+
+                    missingBlobs++;
+                    return false;
+                })
+                .Select(CreateEntry)
+                .ToList();
 
             // ReplaceAll 内部会过滤空白、保留重复文本，并截断到上限。
             _history.ReplaceAll(entries);
+
+            // 反序列化会在大对象堆留下大量临时缓冲和被丢弃的整段文本；
+            // 启动加载完成后做一次压缩回收，让常驻内存回落到真实数据量。
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+                System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        }
+
+        if (missingBlobs > 0)
+        {
+            var missing = L.Format("Storage.BlobsMissing", missingBlobs);
+            return string.IsNullOrEmpty(result.Warning) ? missing : result.Warning + " " + missing;
         }
 
         return result.Warning;
@@ -250,29 +277,47 @@ public sealed class HistoryPersistence : IDisposable
     }
 
     private List<StoredEntry> TakeSnapshot()
-        => _history.Entries
-            .Select(entry => new StoredEntry(
+    {
+        var snapshot = new List<StoredEntry>(_history.Entries.Count);
+        foreach (var entry in _history.Entries)
+        {
+            // 外置记录只给出开头和文件引用；普通记录给出全文，由 ClipboardStorage 决定是否外置。
+            entry.GetStorageForm(out var text, out var blobRef, out var length);
+            snapshot.Add(new StoredEntry(
                 entry.Id,
-                entry.Text,
+                text,
                 entry.CreatedAt,
                 entry.UpdatedAt,
                 entry.IsPinned,
                 entry.IsFavorite,
                 // 只写一个标签 ID；旧的多个关联会在加载时归一化。
-                entry.Tags.Take(1).Select(tag => tag.Id).ToList()))
-            .ToList();
+                entry.Tags.Take(1).Select(tag => tag.Id).ToList(),
+                blobRef,
+                length)
+            {
+                Source = entry,
+            });
+        }
+
+        return snapshot;
+    }
 
     private ClipboardEntry CreateEntry(StoredEntry stored)
     {
         var entry = new ClipboardEntry
         {
             Id = stored.Id == Guid.Empty ? Guid.NewGuid() : stored.Id,
-            Text = stored.Text,
+            Text = stored.TextRef is null ? stored.Text : string.Empty,
             CreatedAt = stored.CreatedAt,
             UpdatedAt = stored.UpdatedAt,
             IsPinned = stored.IsPinned,
             IsFavorite = stored.IsFavorite,
         };
+
+        if (stored.TextRef is not null)
+        {
+            entry.InitExternal(_storage.Blobs, stored.TextRef, stored.TextLength, stored.Text);
+        }
 
         if (stored.TagIds is not null && _resolveTag is not null)
         {

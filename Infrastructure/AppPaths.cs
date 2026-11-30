@@ -20,6 +20,7 @@ public static class AppPaths
     public const string TagFileName = "tags.json";
     public const string SettingsFileName = "settings.json";
     public const string DataLocationFileName = "data-location.json";
+    public const string BlobsFolderName = "blobs";
 
     private static readonly object Gate = new();
     private static string? _resolved;

@@ -151,6 +151,18 @@ public sealed class StorageMigrationService
             }
         }
 
+        // blobs 文件夹：目标里已有内容就视为冲突；空文件夹（上次失败遗留）可以直接使用。
+        var targetBlobs = Path.Combine(target, AppPaths.BlobsFolderName);
+        if (File.Exists(targetBlobs) ||
+            (Directory.Exists(targetBlobs) && Directory.EnumerateFileSystemEntries(targetBlobs).Any()))
+        {
+            return new StorageTargetValidation(
+                false,
+                L.Format("Storage.Conflict", AppPaths.BlobsFolderName),
+                true,
+                hasHistory);
+        }
+
         return new StorageTargetValidation(true, null, true, hasHistory);
     }
 
@@ -195,7 +207,43 @@ public sealed class StorageMigrationService
                 tagsHash = CopyAndHash(tagsSource, stagedTags);
             }
 
+            // 超大文本的外置文件一起复制并校验；history.json 引用它们，所以必须一并迁移。
+            var stagedBlobs = new List<(string Staged, string Name, string Hash)>();
+            var blobsSource = Path.Combine(source, AppPaths.BlobsFolderName);
+            if (Directory.Exists(blobsSource))
+            {
+                var stagedBlobsDirectory = Path.Combine(staging, AppPaths.BlobsFolderName);
+                Directory.CreateDirectory(stagedBlobsDirectory);
+                foreach (var file in Directory.EnumerateFiles(blobsSource, "*.txt"))
+                {
+                    var name = Path.GetFileName(file);
+                    if (!TextBlobStore.IsValidRef(name))
+                    {
+                        continue;
+                    }
+
+                    var stagedPath = Path.Combine(stagedBlobsDirectory, name);
+                    stagedBlobs.Add((stagedPath, name, CopyAndHash(file, stagedPath)));
+                }
+            }
+
             BeforeCommitForTests?.Invoke(target);
+
+            // 先提交外置文件，再提交 history.json，任何时刻历史文件引用的文本都已存在。
+            if (stagedBlobs.Count > 0)
+            {
+                var targetBlobsDirectory = Path.Combine(target, AppPaths.BlobsFolderName);
+                Directory.CreateDirectory(targetBlobsDirectory);
+                foreach (var blob in stagedBlobs)
+                {
+                    MoveToFinal(
+                        blob.Staged,
+                        Path.Combine(targetBlobsDirectory, blob.Name),
+                        createdFinals,
+                        createdHashes,
+                        blob.Hash);
+                }
+            }
 
             MoveToFinal(stagedSettings, Path.Combine(target, AppPaths.SettingsFileName), createdFinals, createdHashes, settingsHash);
             if (stagedHistory is not null)

@@ -32,6 +32,10 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
     private bool _isActive = true;
     private bool _disposed;
 
+    // 外置大文本搜索要读文件，逐字输入时合并成一次过滤；没有外置记录时不使用，仍然立即过滤。
+    private const int SearchDebounceMs = 150;
+    private System.Windows.Threading.DispatcherTimer? _searchDebounce;
+
     public FloatingViewModel(
         ClipboardHistory history,
         TagService? tagService = null,
@@ -87,7 +91,7 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
 
             // 隐藏当前选择，避免搜索后仍保留一条看不见的旧选择。
             SelectedItem = null;
-            RefreshView();
+            ScheduleSearchRefresh();
         }
     }
 
@@ -252,6 +256,53 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
         RefreshView();
     }
 
+    /// <summary>
+    /// 搜索词变化后的刷新入口。搜索词为空或历史里没有外置大文本时立即过滤（与以前完全一致）；
+    /// 否则等输入停顿 150 ms 再过滤一次，避免逐字输入时反复流式读文件。
+    /// </summary>
+    private void ScheduleSearchRefresh()
+    {
+        if (string.IsNullOrWhiteSpace(_searchText) || !HasExternalEntries())
+        {
+            _searchDebounce?.Stop();
+            RefreshView();
+            return;
+        }
+
+        if (_searchDebounce is null)
+        {
+            _searchDebounce = new System.Windows.Threading.DispatcherTimer(
+                System.Windows.Threading.DispatcherPriority.Input)
+            {
+                Interval = TimeSpan.FromMilliseconds(SearchDebounceMs),
+            };
+            _searchDebounce.Tick += (_, _) =>
+            {
+                _searchDebounce?.Stop();
+                if (!_disposed)
+                {
+                    RefreshView();
+                }
+            };
+        }
+
+        _searchDebounce.Stop();
+        _searchDebounce.Start();
+    }
+
+    private bool HasExternalEntries()
+    {
+        foreach (var entry in _history.Entries)
+        {
+            if (entry.IsExternal)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool MatchesFilter(object item)
     {
         if (item is not ClipboardEntry entry ||
@@ -365,6 +416,8 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _searchDebounce?.Stop();
+        _searchDebounce = null;
         _history.Changed -= OnHistoryChanged;
         LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
         if (_tagService is not null)
@@ -396,8 +449,8 @@ public sealed class FloatingViewModel : ObservableObject, IDisposable
         Items.Refresh();
 
         var total = _history.Entries.Count;
-        var visible = Items.Cast<ClipboardEntry>().Count();
-        IsListEmpty = visible == 0;
+        var hasVisible = Items.Cast<ClipboardEntry>().Any();
+        IsListEmpty = !hasVisible;
         EmptyHintText = total == 0
             ? L.Get("Floating.EmptyAll")
             : !string.IsNullOrWhiteSpace(_searchText)

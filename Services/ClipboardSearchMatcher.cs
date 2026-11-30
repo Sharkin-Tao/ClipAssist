@@ -17,6 +17,6 @@ internal static class ClipboardSearchMatcher
             return true;
         }
 
-        return entry.Text.Contains(searchText.Trim(), StringComparison.OrdinalIgnoreCase);
+        return entry.ContainsText(searchText.Trim());
     }
 }

@@ -98,6 +98,8 @@ void RunTests()
         TestHistoryOrganizationPersistence();
         TestHistoryMarkerBrushes();
         TestHistoryBackwardCompatibility();
+        TestLargeTextExternalization();
+        TestSearchDebounceWithExternalText();
         return;
     }
 
@@ -129,6 +131,8 @@ void RunTests()
     TestHistoryOrganizationPersistence();
     TestHistoryMarkerBrushes();
     TestHistoryBackwardCompatibility();
+    TestLargeTextExternalization();
+    TestSearchDebounceWithExternalText();
     TestStartupModeIsolation();
     TestHotkeyGesture();
     TestHotkeyPersistenceAndAtomicRegistration();
@@ -1443,7 +1447,7 @@ void TestPreviewAndTextSeparation()
         "预览把换行和制表符折叠成空格",
         !preview.Contains('\r') && !preview.Contains('\n') && !preview.Contains('\t')
             && preview.Contains("START", StringComparison.Ordinal)
-            && preview.Contains("END", StringComparison.Ordinal),
+            && preview.Length <= ClipboardEntry.PreviewMaxLength,
         $"previewLength={preview.Length}");
 
     Check(
@@ -2551,6 +2555,238 @@ void TestHistoryMarkerBrushes()
             $"{themeName} 主题收藏标记为蓝色",
             favorite.B > favorite.R && favorite.B > favorite.G,
             favorite.ToString());
+    }
+}
+
+void TestSearchDebounceWithExternalText()
+{
+    static void Pump(int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
+    var directory = Path.Combine(Path.GetTempPath(), "clipassist-debounce-tests-" + Guid.NewGuid().ToString("N"));
+
+    try
+    {
+        var big = new string('x', ClipAssist.Infrastructure.TextBlobStore.ThresholdChars + 10) + "TAIL-MARK";
+        var storage = new ClipboardStorage(directory);
+        var history = new ClipboardHistory();
+        var small = new ClipboardEntry { Text = "small alpha" };
+        var large = new ClipboardEntry { Text = big };
+        history.ReplaceAll(new[] { small, large });
+
+        using (var persistence = new HistoryPersistence(storage, history))
+        {
+            persistence.SaveNow();
+        }
+
+        using var service = new ClipboardService(history);
+        var viewModel = new MainViewModel(history, service);
+        Check("防抖测试前提：大文本已外置", large.IsExternal && !small.IsExternal);
+        Check("防抖测试前提：初始显示全部记录", viewModel.VisibleEntries.Count == 2, $"visible={viewModel.VisibleEntries.Count}");
+
+        // 有外置记录时：连续输入不会立即过滤。
+        viewModel.SearchText = "t";
+        viewModel.SearchText = "ta";
+        viewModel.SearchText = "tail-mark";
+        Check(
+            "有外置记录时连续输入不立即过滤",
+            viewModel.VisibleEntries.Count == 2,
+            $"visible={viewModel.VisibleEntries.Count}");
+
+        // 停顿后只过滤一次，结果覆盖外置全文末尾。
+        Pump(500);
+        Check(
+            "停顿后按最终搜索词过滤，外置全文末尾可命中",
+            viewModel.VisibleEntries.Count == 1 && viewModel.VisibleEntries[0].Id == large.Id,
+            $"visible={viewModel.VisibleEntries.Count}");
+
+        // 清空搜索词：立即恢复，不等待防抖。
+        viewModel.SearchText = string.Empty;
+        Check(
+            "清空搜索词立即恢复全部记录",
+            viewModel.VisibleEntries.Count == 2,
+            $"visible={viewModel.VisibleEntries.Count}");
+
+        // 防抖等待期间再清空：之后不会被旧计时器误过滤。
+        viewModel.SearchText = "tail-mark";
+        viewModel.SearchText = string.Empty;
+        Pump(500);
+        Check(
+            "防抖等待期间清空搜索词后不会被旧计时器过滤",
+            viewModel.VisibleEntries.Count == 2,
+            $"visible={viewModel.VisibleEntries.Count}");
+
+        // 没有外置记录时：保持立即过滤（与以前一致）。
+        var plainHistory = new ClipboardHistory();
+        plainHistory.ReplaceAll(new[]
+        {
+            new ClipboardEntry { Text = "alpha" },
+            new ClipboardEntry { Text = "beta" },
+        });
+        using var plainService = new ClipboardService(plainHistory);
+        var plainViewModel = new MainViewModel(plainHistory, plainService);
+        plainViewModel.SearchText = "alp";
+        Check(
+            "没有外置记录时搜索立即过滤",
+            plainViewModel.VisibleEntries.Count == 1,
+            $"visible={plainViewModel.VisibleEntries.Count}");
+
+        // 浮窗：同样的规则，释放后计时器不再触发。
+        using (var floating = new FloatingViewModel(history))
+        {
+            floating.SearchText = "tail-mark";
+            Check(
+                "浮窗有外置记录时连续输入不立即过滤",
+                floating.Items.Cast<ClipboardEntry>().Count() == 2,
+                $"visible={floating.Items.Cast<ClipboardEntry>().Count()}");
+            Pump(500);
+            Check(
+                "浮窗停顿后按搜索词过滤",
+                floating.Items.Cast<ClipboardEntry>().Count() == 1);
+        }
+
+        // 正对照：未释放的浮窗，防抖到期后视图一定会刷新（收到集合重置通知）。
+        var liveFloating = new FloatingViewModel(history);
+        var liveRefreshes = 0;
+        ((System.Collections.Specialized.INotifyCollectionChanged)liveFloating.Items).CollectionChanged +=
+            (_, _) => liveRefreshes++;
+        liveFloating.SearchText = "tail-mark";
+        Pump(500);
+        Check(
+            "防抖到期后未释放的浮窗会刷新视图（正对照）",
+            liveRefreshes >= 1,
+            $"refreshes={liveRefreshes}");
+        liveFloating.Dispose();
+
+        // 释放后：Dispose 本身产生的通知不算，之后等待超过防抖时间，不应再有任何刷新。
+        var disposedFloating = new FloatingViewModel(history);
+        disposedFloating.SearchText = "tail-mark";
+        disposedFloating.Dispose();
+        var afterDispose = 0;
+        ((System.Collections.Specialized.INotifyCollectionChanged)disposedFloating.Items).CollectionChanged +=
+            (_, _) => afterDispose++;
+        Pump(500);
+        Check(
+            "浮窗释放后待执行的防抖不会再触发过滤",
+            afterDispose == 0,
+            $"refreshesAfterDispose={afterDispose}");
+    }
+    finally
+    {
+        try
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception)
+        {
+        }
+    }
+}
+
+void TestLargeTextExternalization()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "clipassist-blob-tests-" + Guid.NewGuid().ToString("N"));
+
+    try
+    {
+        var big = new string('中', ClipAssist.Infrastructure.TextBlobStore.ThresholdChars + 10) + "TAIL-MARK";
+        var storage = new ClipboardStorage(directory);
+        var history = new ClipboardHistory();
+        var small = new ClipboardEntry { Text = "small 文本" };
+        var large = new ClipboardEntry { Text = big };
+        history.ReplaceAll(new[] { small, large });
+
+        using (var persistence = new HistoryPersistence(storage, history))
+        {
+            persistence.SaveNow();
+        }
+
+        var blobPath = Path.Combine(directory, "blobs", ClipAssist.Infrastructure.TextBlobStore.RefFor(large.Id));
+        Check(
+            "大文本保存后释放内存中的全文，小文本不受影响",
+            large.IsExternal && !small.IsExternal,
+            $"large={large.IsExternal}, small={small.IsExternal}");
+        Check("外置文本文件已写入", File.Exists(blobPath));
+        Check(
+            "history.json 不再包含超大全文",
+            new FileInfo(storage.FilePath).Length < 20_000,
+            $"bytes={new FileInfo(storage.FilePath).Length}");
+        Check("外置后全文仍可读取且逐字一致", string.Equals(large.Text, big, StringComparison.Ordinal));
+        Check(
+            "外置后预览与长度不变",
+            large.Preview.Length == ClipboardEntry.PreviewMaxLength && large.TextLength == big.Length,
+            $"preview={large.Preview.Length}, length={large.TextLength}");
+        Check(
+            "外置后搜索仍覆盖全文末尾",
+            large.ContainsText("tail-mark") && !large.ContainsText("not-present-anywhere"));
+        Check(
+            "外置后重复文本判断仍逐字比较",
+            large.TextEquals(big) && !large.TextEquals(big + "x") && !large.TextEquals(big[..^1] + "?"));
+
+        var history2 = new ClipboardHistory();
+        string? warning;
+        using (var persistence2 = new HistoryPersistence(new ClipboardStorage(directory), history2))
+        {
+            warning = persistence2.Load();
+        }
+
+        var reloaded = history2.Entries.Single(entry => entry.Id == large.Id);
+        Check("重启加载外置记录无警告", warning is null, warning ?? "null");
+        Check(
+            "重启后大文本保持外置且全文一致",
+            reloaded.IsExternal && string.Equals(reloaded.Text, big, StringComparison.Ordinal));
+        Check(
+            "重复复制同一大文本不新增记录",
+            ReferenceEquals(history2.AddOrPromote(big), reloaded) && history2.Entries.Count == 2);
+
+        history2.RemoveByIds(new[] { large.Id });
+        using (var persistence3 = new HistoryPersistence(new ClipboardStorage(directory), history2))
+        {
+            persistence3.SaveNow();
+        }
+
+        Check("删除记录后外置文件被清理", !File.Exists(blobPath));
+
+        var again = new ClipboardEntry { Text = big };
+        var history3 = new ClipboardHistory();
+        history3.ReplaceAll(new[] { again });
+        using (var persistence4 = new HistoryPersistence(new ClipboardStorage(directory), history3))
+        {
+            persistence4.SaveNow();
+        }
+
+        File.Delete(Path.Combine(directory, "blobs", ClipAssist.Infrastructure.TextBlobStore.RefFor(again.Id)));
+        var history4 = new ClipboardHistory();
+        string? warning2;
+        using (var persistence5 = new HistoryPersistence(new ClipboardStorage(directory), history4))
+        {
+            warning2 = persistence5.Load();
+        }
+
+        Check(
+            "外置文件缺失时跳过该记录并提示",
+            history4.Entries.Count == 0 && !string.IsNullOrEmpty(warning2),
+            $"count={history4.Entries.Count}, warning={warning2}");
+    }
+    finally
+    {
+        try
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception)
+        {
+        }
     }
 }
 

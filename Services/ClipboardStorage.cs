@@ -1,5 +1,7 @@
 using System.IO;
+using System.Runtime;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ClipAssist.Infrastructure;
 using ClipAssist.Localization;
 
@@ -18,7 +20,17 @@ public sealed record StoredEntry(
     DateTime UpdatedAt,
     bool IsPinned = false,
     bool IsFavorite = false,
-    List<Guid>? TagIds = null);
+    List<Guid>? TagIds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TextRef = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int TextLength = 0)
+{
+    /// <summary>
+    /// 这条快照对应的内存记录，不写入文件。保存成功后据此释放已落盘的超大文本。
+    /// 外置记录的 Text 只是开头一小段，完整文本在 TextRef 指向的 blobs 文件里。
+    /// </summary>
+    [JsonIgnore]
+    internal ClipAssist.Models.ClipboardEntry? Source { get; init; }
+}
 
 /// <summary>读取结果：记录 + 需要提示用户的问题（正常时为 null）。</summary>
 public sealed record LoadResult(IReadOnlyList<StoredEntry> Entries, string? Warning);
@@ -42,7 +54,9 @@ public sealed class ClipboardStorage
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        WriteIndented = true,
+        // 历史文件每次变化都整体重写，不缩进可明显减小体积与写盘量；读取端不依赖缩进。
+        // 宽松转义：默认编码器会把中文等非 ASCII 字符写成 \uXXXX（每字 6 字节），改后按 UTF-8 原样写出（每字 3 字节）；读取端两种写法都兼容。
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
         AllowTrailingCommas = true,
@@ -56,11 +70,15 @@ public sealed class ClipboardStorage
             : directoryPath;
 
         FilePath = Path.Combine(DirectoryPath, FileName);
+        Blobs = new TextBlobStore(Path.Combine(DirectoryPath, AppPaths.BlobsFolderName));
     }
 
     public string DirectoryPath { get; }
 
     public string FilePath { get; }
+
+    /// <summary>超大文本的外置存储（数据目录下的 blobs 文件夹）。</summary>
+    public TextBlobStore Blobs { get; }
 
     public LoadResult Load()
     {
@@ -118,11 +136,13 @@ public sealed class ClipboardStorage
 
             Directory.CreateDirectory(DirectoryPath);
 
+            var payload = ExternalizeLargeTexts(entries, out var externalized, out var keepBlobs);
+
             var tempPath = FilePath + ".tmp";
 
             using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, entries, JsonOptions);
+                JsonSerializer.Serialize(stream, payload, JsonOptions);
                 // 把缓冲区真正刷到磁盘，降低断电导致文件不完整的概率。
                 stream.Flush(flushToDisk: true);
             }
@@ -132,10 +152,109 @@ public sealed class ClipboardStorage
             // （受控目录、某些同步盘）会因权限被拒绝而失败。
             File.Move(tempPath, FilePath, overwrite: true);
 
+            CompleteExternalization(entries, payload, externalized, keepBlobs);
+
             if (sequence is { } saved)
             {
                 _lastSavedSequence = saved;
             }
+        }
+    }
+
+    /// <summary>
+    /// 把超过阈值的文本写成 blobs 文件，返回“只带开头和引用”的快照。
+    /// 先写 blob、后写 history.json：任何时刻 history.json 引用的文件都已经存在。
+    /// 含孤立代理项等无法逐字编码的文本保持内联，保证不改写用户数据。
+    /// </summary>
+    private IReadOnlyList<StoredEntry> ExternalizeLargeTexts(
+        IReadOnlyList<StoredEntry> entries,
+        out List<StoredEntry> externalized,
+        out HashSet<string> keep)
+    {
+        externalized = new List<StoredEntry>();
+        keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<StoredEntry>? rewritten = null;
+
+        for (var index = 0; index < entries.Count; index++)
+        {
+            var entry = entries[index];
+            if (entry.TextRef is not null)
+            {
+                keep.Add(entry.TextRef);
+                continue;
+            }
+
+            var text = entry.Text;
+            if (text.Length < TextBlobStore.ThresholdChars)
+            {
+                continue;
+            }
+
+            var blobRef = TextBlobStore.RefFor(entry.Id);
+            try
+            {
+                if (!Blobs.Exists(blobRef))
+                {
+                    Blobs.Write(blobRef, text);
+                }
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            rewritten ??= new List<StoredEntry>(entries);
+            rewritten[index] = entry with
+            {
+                Text = ClipAssist.Models.ClipboardEntry.TakeHead(text),
+                TextRef = blobRef,
+                TextLength = text.Length,
+            };
+            keep.Add(blobRef);
+            externalized.Add(entry);
+        }
+
+        return rewritten ?? entries;
+    }
+
+    /// <summary>
+    /// history.json 写入成功之后：释放内存里已落盘的全文、清理不再被引用的 blobs 文件。
+    /// 这里的任何失败都不影响本次保存结果（数据已经安全落盘）。
+    /// </summary>
+    private void CompleteExternalization(
+        IReadOnlyList<StoredEntry> original,
+        IReadOnlyList<StoredEntry> payload,
+        List<StoredEntry> externalized,
+        HashSet<string> keep)
+    {
+        try
+        {
+            foreach (var entry in externalized)
+            {
+                entry.Source?.Externalize(Blobs, TextBlobStore.RefFor(entry.Id));
+            }
+
+            // 调用方传入的是可变快照时，换成只带开头的版本，让全文字符串没有其他引用。
+            if (!ReferenceEquals(original, payload) &&
+                original is IList<StoredEntry> { IsReadOnly: false } mutable)
+            {
+                for (var index = 0; index < payload.Count; index++)
+                {
+                    mutable[index] = payload[index];
+                }
+            }
+
+            Blobs.DeleteExcept(keep);
+
+            if (externalized.Count > 0)
+            {
+                // 刚释放了几 MB 的大对象，压缩一次大对象堆让常驻内存立刻回落。
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            }
+        }
+        catch (Exception)
+        {
         }
     }
 

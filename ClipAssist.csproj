@@ -22,6 +22,16 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>ClipAssist</Product>
     <AssemblyTitle>ClipAssist</AssemblyTitle>
+    <!-- 轻量化：托盘常驻程序不需要后台 GC 线程和 PGO 插桩；只保留英文卫星资源。 -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <!-- 发布产物不带 pdb，输出目录更小。 -->
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
 
   <ItemGroup>
